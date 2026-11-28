@@ -301,6 +301,7 @@ class CommandPalette extends Component implements HasActions, HasSchemas
                 'copiedMessage' => __('command-palette::command-palette.notifications.copied'),
                 'copyFailedMessage' => __('command-palette::command-palette.notifications.copy_failed'),
                 'failedMessage' => __('command-palette::command-palette.notifications.failed'),
+                'recentsClearedMessage' => __('command-palette::command-palette.notifications.recents_cleared'),
             ],
         ]);
     }

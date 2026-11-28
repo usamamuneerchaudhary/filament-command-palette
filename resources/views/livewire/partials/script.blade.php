@@ -41,6 +41,7 @@
                     this.pins = this.readPins()
                     this.bindChords()
                     this.bindPinShortcut()
+                    this.listen('command-palette-clear-recents', () => this.clearRecents())
                     this.$watch('query', () => {
                         this.selectedIndex = 0
                         this.parseMode()
@@ -714,11 +715,37 @@
                         .sort((a, b) => this.rank(b) - this.rank(a))
                         .slice(0, 25)
 
+                    this.persistRecents()
+                },
+
+                persistRecents() {
                     try {
                         window.localStorage.setItem(this.storageKey(), JSON.stringify(this.recents))
                     } catch (error) {
                         // Nothing to do; ranking just will not persist.
                     }
+                },
+
+                isRecent(command) {
+                    return Boolean(command) && command.group === this.config.recentsGroup
+                        && this.recents.some((entry) => entry.id === command.id)
+                },
+
+                /** Drops one command from recents, keeping the selection in place. */
+                forget(command) {
+                    if (!this.isRecent(command)) return false
+
+                    this.recents = this.recents.filter((entry) => entry.id !== command.id)
+                    this.persistRecents()
+                    this.$nextTick(() => this.moveTo(this.selectedIndex))
+
+                    return true
+                },
+
+                clearRecents() {
+                    this.recents = []
+                    this.persistRecents()
+                    this.notify(this.config.recentsClearedMessage)
                 },
 
                 rank(entry) {
@@ -949,7 +976,14 @@
                 },
 
                 onBackspace(event) {
-                    if (this.query.length > 0 || !this.stack.length) return
+                    if (this.query.length > 0) return
+
+                    if (event.shiftKey && !this.stack.length) {
+                        if (this.forget(this.selected)) event.preventDefault()
+                        return
+                    }
+
+                    if (!this.stack.length) return
 
                     event.preventDefault()
                     this.popStack()
