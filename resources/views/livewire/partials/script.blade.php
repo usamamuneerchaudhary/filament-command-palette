@@ -34,6 +34,7 @@
                 hasTableSelection: false,
                 pendingChord: null,
                 chordTimer: null,
+                listeners: [],
 
                 init() {
                     this.recents = this.readRecents()
@@ -45,6 +46,27 @@
                         this.parseMode()
                         this.queueRecordSearch()
                     })
+                },
+
+                /**
+                 * Alpine calls this when the component leaves the DOM. With
+                 * spa() the palette is rebuilt on every wire:navigate, so
+                 * window listeners have to go with it or they pile up.
+                 */
+                destroy() {
+                    for (const [type, handler] of this.listeners) {
+                        window.removeEventListener(type, handler)
+                    }
+
+                    this.listeners = []
+                    this.clearPendingChord()
+                    clearTimeout(this.searchTimer)
+                    this.lockScroll(false)
+                },
+
+                listen(type, handler) {
+                    window.addEventListener(type, handler)
+                    this.listeners.push([type, handler])
                 },
 
                 async open() {
@@ -610,7 +632,7 @@
                 },
 
                 bindPinShortcut() {
-                    window.addEventListener('keydown', (event) => {
+                    this.listen('keydown', (event) => {
                         if (!this.isOpen || !this.config.pinsEnabled) return
                         if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'p') return
                         if (event.shiftKey || event.altKey) return
@@ -845,7 +867,7 @@
                 bindChords() {
                     if (!this.config.chordsEnabled) return
 
-                    window.addEventListener('keydown', (event) => this.onChordKey(event))
+                    this.listen('keydown', (event) => this.onChordKey(event))
                 },
 
                 onChordKey(event) {
@@ -935,7 +957,10 @@
             }))
         })
 
-        // Theme commands, handled entirely in the browser.
+        // Theme commands, handled entirely in the browser. wire:navigate re-runs
+        // this script on every visit, so the listener is only added once.
+        if (!window.__filamentCommandPaletteThemeListener) {
+        window.__filamentCommandPaletteThemeListener = true
         window.addEventListener('command-palette-set-theme', (event) => {
             const theme = event.detail?.theme ?? 'system'
 
@@ -953,5 +978,6 @@
 
             window.dispatchEvent(new CustomEvent('theme-changed', { detail: theme }))
         })
+        }
     </script>
 @endonce
