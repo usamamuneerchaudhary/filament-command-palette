@@ -69,8 +69,17 @@
                     this.listeners.push([type, handler])
                 },
 
-                async open() {
-                    if (this.isOpen) return
+                /**
+                 * Opens the palette. `$dispatch('open-command-palette', { query: '#' })`
+                 * opens it with a query already typed, which also selects a mode.
+                 */
+                async open(options = {}) {
+                    const query = typeof options?.query === 'string' ? options.query : null
+
+                    if (this.isOpen) {
+                        if (query !== null) this.prefill(query)
+                        return
+                    }
 
                     this.lastFocused = document.activeElement
                     this.isOpen = true
@@ -79,10 +88,26 @@
 
                     await this.load()
 
+                    if (query !== null) {
+                        this.prefill(query)
+                        return
+                    }
+
                     this.$nextTick(() => {
                         this.selectedIndex = 0
                         this.$refs.searchInput?.focus()
                         this.$refs.searchInput?.select()
+                    })
+                },
+
+                prefill(query) {
+                    this.query = query
+                    this.$nextTick(() => {
+                        const input = this.$refs.searchInput
+                        if (!input) return
+
+                        input.focus()
+                        input.setSelectionRange?.(query.length, query.length)
                     })
                 },
 
