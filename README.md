@@ -12,7 +12,7 @@ Press `⌘K` and go anywhere in your panel — a page, a record, or an action �
 
 ## Features
 
-- **Fuzzy search.** `crus` finds "Create User". Matched characters are highlighted.
+- **Fuzzy search.** `crus` finds "Create User", `user create` finds it too, and `resume` finds "Résumé". Matched characters are highlighted.
 - **Record search.** Type an invoice number, land on the invoice. Built on each resource's existing Filament global search configuration, so most apps get this with no extra setup.
 - **Actions, not just links.** Run a server closure or fire a browser event. Sign out, switch theme, clear a cache.
 - **Authorization aware.** Commands are filtered by the same policies Filament uses, and every action is re-authorized on the server before it runs.
@@ -133,6 +133,14 @@ CommandItem::make('Clear application cache')
 
 The browser only ever sends the command's id. The closure, the URL and the authorization check are all resolved server-side from a freshly built registry, so a stale or tampered payload cannot run anything.
 
+To ask first, add `requiresConfirmation()`. The palette shows a confirmation modal and runs the closure only after the user confirms:
+
+```php
+CommandItem::make('Clear application cache')
+    ->action(fn () => Artisan::call('cache:clear'))
+    ->requiresConfirmation(description: 'Every user gets a cold cache on their next request.')
+```
+
 Invokable classes survive `config:cache` and keep the panel provider small:
 
 ```php
@@ -228,7 +236,29 @@ CommandItem::make('Create user')->mountAction('create')
 
 ### Pins
 
-With the palette open, `⌘P` / `Ctrl+P` pins or unpins the highlighted result. Pins are stored per panel in the browser. Links, including records, keep a snapshot so they survive a reload. `->pins(false)` turns this off.
+With the palette open, `⌘P` / `Ctrl+P` pins or unpins the highlighted result. Pins are stored per panel in the browser. Links and copy commands, including those on records, keep a snapshot so they survive a reload. `->pins(false)` turns this off.
+
+### Recents
+
+On an empty search, `⇧⌫` removes the highlighted recent. The built-in **Clear recent commands** command forgets them all. Turn it off with `->builtInCommands(['clear_recents' => false])`.
+
+### Copying to the clipboard
+
+```php
+CommandItem::make('Copy API base URL')->copy(config('services.api.url'))
+```
+
+The text travels to the browser with the command, so only copy values the user is allowed to see. When you Tab into a record, **Copy link** and **Copy ID** are added automatically. `built_in_commands.copy` turns them off.
+
+### Opening the palette from your own code
+
+```blade
+<x-filament::button x-on:click="$dispatch('open-command-palette', { query: '#' })">
+    Find a record
+</x-filament::button>
+```
+
+From Livewire: `$this->dispatch('open-command-palette', query: '>')`. The query is optional. A leading `>`, `#` or `?` selects the matching mode.
 
 ### Keyboard chords
 
