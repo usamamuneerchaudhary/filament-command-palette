@@ -499,11 +499,12 @@
                 handleClick(item, event) {
                     if (!item) return
 
-                    const kind = item.kind ?? item.type
+                    // Rows in `flat` carry type 'command' and keep the real type under `kind`.
+                    const command = item.kind ? { ...item, type: item.kind } : item
 
-                    this.remember(item)
+                    if (command.type === 'link' && command.url && !command.hasChildren) {
+                        this.remember(command)
 
-                    if (kind === 'link' && item.url) {
                         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
                             setTimeout(() => this.close(), 0)
 
@@ -512,13 +513,14 @@
 
                         event.preventDefault()
                         this.close()
-                        this.navigateTo(item.url, item.openInNewTab)
+                        this.navigateTo(command.url, command.openInNewTab)
 
                         return
                     }
 
+                    // run() records the command itself, so it is not remembered twice.
                     event.preventDefault()
-                    this.run(item, event.metaKey || event.ctrlKey)
+                    this.run(command, event.metaKey || event.ctrlKey)
                 },
 
                 get selected() {
