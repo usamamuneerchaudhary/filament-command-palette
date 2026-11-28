@@ -24,6 +24,8 @@ class CommandItem implements Arrayable
 
     public const string TYPE_SUBMENU = 'submenu';
 
+    public const string TYPE_COPY = 'copy';
+
     public const int MAX_SUBMENU_DEPTH = 8;
 
     public string $label;
@@ -56,6 +58,8 @@ class CommandItem implements Arrayable
     protected Closure|string|null $action = null;
 
     protected ?string $event = null;
+
+    protected ?string $copyText = null;
 
     protected bool $requiresConfirmation = false;
 
@@ -550,6 +554,22 @@ class CommandItem implements Arrayable
     }
 
     /**
+     * Copies text to the clipboard in the browser. The text is sent with the
+     * command, so only use it for values the user may already see.
+     */
+    public function copy(?string $text): static
+    {
+        $this->copyText = $text;
+
+        return $this;
+    }
+
+    public function getCopyText(): ?string
+    {
+        return $this->copyText;
+    }
+
+    /**
      * Ask before running an `action()` closure. The palette mounts a
      * confirmation modal, then runs the closure on the server once confirmed.
      */
@@ -578,6 +598,7 @@ class CommandItem implements Arrayable
             $this->isConfirmationRequired() => self::TYPE_FILAMENT_ACTION,
             $this->mountAction !== null => self::TYPE_MOUNT_ACTION,
             $this->event !== null => self::TYPE_EVENT,
+            $this->copyText !== null => self::TYPE_COPY,
             $this->action !== null => self::TYPE_ACTION,
             default => self::TYPE_LINK,
         };
@@ -687,6 +708,7 @@ class CommandItem implements Arrayable
             'preview' => $this->preview,
             'event' => $this->event,
             'eventPayload' => (object) $this->eventPayload,
+            'copyText' => $this->copyText,
             'requiresConfirmation' => $this->isConfirmationRequired(),
             'hasChildren' => $this->hasChildren(),
             'drillable' => $this->isDrillable(),

@@ -298,6 +298,8 @@ class CommandPalette extends Component implements HasActions, HasSchemas
                 'pinsEnabled' => $settings->bool('pins.enabled', true),
                 'maxPins' => max(1, $settings->int('pins.max', 8)),
                 'pinsGroup' => __('command-palette::command-palette.groups.pins'),
+                'copiedMessage' => __('command-palette::command-palette.notifications.copied'),
+                'copyFailedMessage' => __('command-palette::command-palette.notifications.copy_failed'),
                 'failedMessage' => __('command-palette::command-palette.notifications.failed'),
             ],
         ]);

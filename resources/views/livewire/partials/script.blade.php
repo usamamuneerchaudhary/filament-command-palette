@@ -582,6 +582,23 @@
                         }
                     }
 
+                    if (command.type === 'copy' && typeof command.copyText === 'string') {
+                        return {
+                            id: command.id,
+                            type: command.type,
+                            label: command.label,
+                            group: command.group,
+                            icon: command.icon,
+                            description: command.description,
+                            keywords: command.keywords ?? [],
+                            badge: command.badge,
+                            copyText: command.copyText,
+                            hasChildren: false,
+                            drillable: false,
+                            snapshot: true,
+                        }
+                    }
+
                     return { id: command.id }
                 },
 
@@ -619,7 +636,7 @@
                             continue
                         }
 
-                        if (pin.snapshot && pin.url) {
+                        if (pin.snapshot && (pin.url || typeof pin.copyText === 'string')) {
                             out.push(this.decorate(pin, [], { group: this.config.pinsGroup }))
                             kept.push(pin)
                         }
@@ -780,6 +797,14 @@
                         return
                     }
 
+                    if (command.type === 'copy') {
+                        const copied = await this.copyText(command.copyText ?? '')
+                        this.close()
+                        this.notify(copied ? this.config.copiedMessage : this.config.copyFailedMessage, copied ? 'success' : 'danger')
+
+                        return
+                    }
+
                     // Read before close(), which clears the query and the drill-down stack.
                     const context = this.contextPayload()
                     const term = this.term
@@ -837,6 +862,36 @@
                         console.error('[command-palette] Could not run the command.', error)
                         this.notify(this.config.failedMessage, 'danger')
                     }
+                },
+
+                async copyText(text) {
+                    try {
+                        if (navigator.clipboard && window.isSecureContext) {
+                            await navigator.clipboard.writeText(text)
+                            return true
+                        }
+                    } catch (error) {
+                        // Fall back to a hidden textarea below.
+                    }
+
+                    const area = document.createElement('textarea')
+                    area.value = text
+                    area.setAttribute('readonly', '')
+                    area.style.position = 'fixed'
+                    area.style.opacity = '0'
+                    document.body.appendChild(area)
+                    area.select()
+
+                    let copied = false
+                    try {
+                        copied = document.execCommand('copy')
+                    } catch (error) {
+                        copied = false
+                    }
+
+                    area.remove()
+
+                    return copied
                 },
 
                 /** Uses Filament's toast when it is on the page; silently does nothing otherwise. */

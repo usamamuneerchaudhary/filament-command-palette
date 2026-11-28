@@ -64,6 +64,8 @@ return [
     ],
 
     'notifications' => [
+        'copied' => 'Copied to clipboard',
+        'copy_failed' => 'Could not copy to the clipboard',
         'failed' => 'That command is no longer available',
     ],
 
