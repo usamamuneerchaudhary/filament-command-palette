@@ -4,87 +4,7 @@
             if (window.__filamentCommandPaletteRegistered) return
             window.__filamentCommandPaletteRegistered = true
 
-            const WORD_BOUNDARY = /[\s\-_/:.,()\[\]]/
-
-            /**
-             * Subsequence match with bonuses for prefixes, word starts and runs.
-             * Returns null when the needle is not present at all, otherwise a
-             * score plus the matched positions so the label can be highlighted.
-             */
-            function fuzzy(needle, haystack) {
-                if (!needle) return { score: 0, positions: [] }
-                if (!haystack) return null
-
-                const hay = haystack.toLowerCase()
-                const exact = hay.indexOf(needle)
-
-                if (exact !== -1) {
-                    const positions = []
-                    for (let i = 0; i < needle.length; i++) positions.push(exact + i)
-
-                    let score = 120 - exact
-                    if (exact === 0) score += 60
-                    else if (WORD_BOUNDARY.test(hay[exact - 1])) score += 35
-
-                    return { score, positions }
-                }
-
-                const positions = []
-                let score = 0
-                let hayIndex = 0
-                let run = 0
-
-                for (let i = 0; i < needle.length; i++) {
-                    const found = hay.indexOf(needle[i], hayIndex)
-                    if (found === -1) return null
-
-                    let points = 8
-                    if (found === 0) points += 25
-                    else if (WORD_BOUNDARY.test(hay[found - 1])) points += 18
-
-                    if (found === hayIndex && i > 0) {
-                        run += 1
-                        points += run * 6
-                    } else {
-                        run = 0
-                        points -= Math.min(found - hayIndex, 8)
-                    }
-
-                    score += points
-                    positions.push(found)
-                    hayIndex = found + 1
-                }
-
-                return { score: Math.max(score, 1), positions }
-            }
-
-            function escapeHtml(value) {
-                return String(value ?? '').replace(/[&<>"']/g, (c) => ({
-                    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-                }[c]))
-            }
-
-            /**
-             * Escape first, then wrap matched characters. Labels come from
-             * application code and translations, so they are never trusted.
-             */
-            function highlight(label, positions) {
-                const safe = String(label ?? '')
-                if (!positions || !positions.length) return escapeHtml(safe)
-
-                const marked = new Set(positions)
-                let html = ''
-                let open = false
-
-                for (let i = 0; i < safe.length; i++) {
-                    const hit = marked.has(i)
-                    if (hit && !open) { html += '<mark class="fi-cp-mark">'; open = true }
-                    if (!hit && open) { html += '</mark>'; open = false }
-                    html += escapeHtml(safe[i])
-                }
-
-                return open ? html + '</mark>' : html
-            }
+@include('command-palette::livewire.partials.search-functions')
 
             Alpine.data('filamentCommandPalette', (config) => ({
                 config,
@@ -339,8 +259,14 @@
                     this.mode = ({ '>': 'actions', '#': 'records', '?': 'help' })[first] ?? null
                 },
 
+                /** What the server searches. Accents are kept so the database can match them. */
                 get term() {
                     return (this.mode ? this.query.slice(1) : this.query).trim().toLowerCase()
+                },
+
+                /** What commands are matched against in the browser: lowercased, accents stripped. */
+                get matchTerm() {
+                    return foldTerm(this.term)
                 },
 
                 get showHelp() {
@@ -406,7 +332,7 @@
                 },
 
                 get results() {
-                    const term = this.term
+                    const term = this.matchTerm
 
                     if (!term) {
                         return this.defaultResults()
@@ -465,27 +391,17 @@
                 },
 
                 scoreCommand(command, term) {
-                    const label = fuzzy(term, command.label)
-                    const group = fuzzy(term, command.group)
-                    const description = command.description ? fuzzy(term, command.description) : null
+                    const match = scoreFields(term, [
+                        { value: command.label, weight: 1, highlight: true },
+                        { value: command.keywords ?? [], weight: 0.8 },
+                        { value: command.group, weight: 0.5 },
+                        { value: command.description, weight: 0.4 },
+                    ])
 
-                    let keyword = null
-                    for (const word of command.keywords ?? []) {
-                        const match = fuzzy(term, word)
-                        if (match && (!keyword || match.score > keyword.score)) keyword = match
-                    }
+                    if (!match) return null
 
-                    const best = Math.max(
-                        label ? label.score : -1,
-                        keyword ? keyword.score * 0.8 : -1,
-                        group ? group.score * 0.5 : -1,
-                        description ? description.score * 0.4 : -1,
-                    )
-
-                    if (best < 0) return null
-
-                    return this.decorate(command, label ? label.positions : [], {
-                        score: best + (command.priority ?? 0) + this.frecency(command.id),
+                    return this.decorate(command, match.positions, {
+                        score: match.score + (command.priority ?? 0) + this.frecency(command.id),
                     })
                 },
 
