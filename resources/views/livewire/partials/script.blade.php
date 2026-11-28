@@ -780,7 +780,9 @@
                         return
                     }
 
+                    // Read before close(), which clears the query and the drill-down stack.
                     const context = this.contextPayload()
+                    const term = this.term
 
                     if (command.type === 'filamentAction') {
                         this.lastFocused = null
@@ -788,13 +790,14 @@
                         try {
                             await this.$wire.mountPaletteAction(
                                 command.id,
-                                this.term,
+                                term,
                                 context.pageClass,
                                 context.recordKey,
                                 context.parentId,
                             )
                         } catch (error) {
                             console.error('[command-palette] Could not mount the Filament action.', error)
+                            this.notify(this.config.failedMessage, 'danger')
                         }
                         return
                     }
@@ -804,7 +807,7 @@
                         try {
                             const result = await this.$wire.runCommand(
                                 command.id,
-                                this.term,
+                                term,
                                 context.pageClass,
                                 context.recordKey,
                                 context.parentId,
@@ -814,19 +817,39 @@
                             }
                         } catch (error) {
                             console.error('[command-palette] Could not mount the action.', error)
+                            this.notify(this.config.failedMessage, 'danger')
                         }
                         return
                     }
 
                     // Actions are resolved and re-authorized on the server.
                     this.close()
-                    this.$wire.runCommand(
-                        command.id,
-                        this.term,
-                        context.pageClass,
-                        context.recordKey,
-                        context.parentId,
-                    )
+
+                    try {
+                        await this.$wire.runCommand(
+                            command.id,
+                            term,
+                            context.pageClass,
+                            context.recordKey,
+                            context.parentId,
+                        )
+                    } catch (error) {
+                        console.error('[command-palette] Could not run the command.', error)
+                        this.notify(this.config.failedMessage, 'danger')
+                    }
+                },
+
+                /** Uses Filament's toast when it is on the page; silently does nothing otherwise. */
+                notify(message, status = 'success') {
+                    if (!message || typeof window.FilamentNotification !== 'function') return
+
+                    try {
+                        const notification = new window.FilamentNotification().title(message)
+                        if (typeof notification[status] === 'function') notification[status]()
+                        notification.send()
+                    } catch (error) {
+                        // Notifications are a nicety.
+                    }
                 },
 
                 canDrill(command) {

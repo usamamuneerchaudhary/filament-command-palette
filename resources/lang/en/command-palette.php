@@ -63,6 +63,10 @@ return [
         'url' => 'URL',
     ],
 
+    'notifications' => [
+        'failed' => 'That command is no longer available',
+    ],
+
     'searching' => 'Searching records',
 
     'loading' => 'Loading commands',
