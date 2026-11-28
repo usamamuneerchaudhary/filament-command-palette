@@ -14,6 +14,7 @@ use Illuminate\Support\Collection;
 use Throwable;
 use Usamamuneerchaudhary\CommandPalette\Contracts\HasPaletteRecordActions;
 use Usamamuneerchaudhary\CommandPalette\Support\CommandItem;
+use Usamamuneerchaudhary\CommandPalette\Support\PaletteSettings;
 use Usamamuneerchaudhary\CommandPalette\Support\RecordReference;
 
 class RecordActionProvider
@@ -53,7 +54,13 @@ class RecordActionProvider
             Heroicon::OutlinedPencilSquare,
         );
 
+        $pageUrl = $commands->first(fn (CommandItem $item): bool => filled($item->url))?->url;
+
         foreach ($this->resultActionCommands($resource, $record, $group) as $item) {
+            $commands->push($item);
+        }
+
+        foreach ($this->copyCommands($resource, $record, $pageUrl, $title, $group) as $item) {
             $commands->push($item);
         }
 
@@ -167,6 +174,52 @@ class RecordActionProvider
                 openInNewTab: method_exists($action, 'shouldOpenUrlInNewTab') && $action->shouldOpenUrlInNewTab(),
             )
                 ->id(RecordReference::childId($resource, $record->getKey(), $suffix))
+                ->bindRecord($record);
+        }
+
+        return $out;
+    }
+
+    /**
+     * Copy link and Copy ID. The link is the view or edit page the user was
+     * just offered, so nothing is copied that they could not open.
+     *
+     * @param  class-string<resource>  $resource
+     * @return array<int, CommandItem>
+     */
+    protected function copyCommands(string $resource, Model $record, ?string $url, string $title, string $group): array
+    {
+        $enabled = PaletteSettings::for()->array('built_in_commands', []);
+
+        if (! ($enabled['copy'] ?? true)) {
+            return [];
+        }
+
+        $out = [];
+
+        if (filled($url)) {
+            $out[] = CommandItem::make(
+                label: (string) __('command-palette::command-palette.commands.copy_link', ['label' => $title]),
+                group: $group,
+                icon: Heroicon::OutlinedLink,
+                keywords: ['copy', 'link', 'url', 'share', $title],
+            )
+                ->id(RecordReference::childId($resource, $record->getKey(), 'copy-link'))
+                ->copy($url)
+                ->bindRecord($record);
+        }
+
+        $key = $record->getKey();
+
+        if (is_int($key) || (is_string($key) && $key !== '')) {
+            $out[] = CommandItem::make(
+                label: (string) __('command-palette::command-palette.commands.copy_id', ['label' => $title]),
+                group: $group,
+                icon: Heroicon::OutlinedClipboardDocument,
+                keywords: ['copy', 'id', 'key', 'identifier', $title],
+            )
+                ->id(RecordReference::childId($resource, $key, 'copy-id'))
+                ->copy((string) $key)
                 ->bindRecord($record);
         }
 

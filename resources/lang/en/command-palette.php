@@ -30,6 +30,8 @@ return [
         'view' => 'View :label',
         'edit' => 'Edit :label',
         'delete' => 'Delete :label',
+        'copy_link' => 'Copy link to :label',
+        'copy_id' => 'Copy ID of :label',
         'profile' => 'Open your profile',
         'logout' => 'Sign out',
         'switch_panel' => 'Switch to :panel',

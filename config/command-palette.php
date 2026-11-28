@@ -160,7 +160,8 @@ return [
     | Built-in Commands
     |--------------------------------------------------------------------------
     | Turn individual built-ins off. 'panels' is off by default. 'tenants'
-    | is null, which means auto: on when the panel has tenancy.
+    | is null, which means auto: on when the panel has tenancy. 'copy' adds
+    | Copy link and Copy ID when you Tab into a record.
     */
     'built_in_commands' => [
         'theme' => true,
@@ -168,6 +169,7 @@ return [
         'logout' => true,
         'panels' => false,
         'tenants' => null,
+        'copy' => true,
     ],
 
     /*
