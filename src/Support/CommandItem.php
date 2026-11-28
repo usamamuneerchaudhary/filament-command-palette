@@ -57,6 +57,12 @@ class CommandItem implements Arrayable
 
     protected ?string $event = null;
 
+    protected bool $requiresConfirmation = false;
+
+    protected ?string $confirmationHeading = null;
+
+    protected ?string $confirmationDescription = null;
+
     /** @var array<string, mixed> */
     protected array $eventPayload = [];
 
@@ -368,6 +374,10 @@ class CommandItem implements Arrayable
      */
     public function resolveFilamentAction(): ?Action
     {
+        if ($this->filamentAction === null && $this->isConfirmationRequired()) {
+            return $this->confirmationAction();
+        }
+
         $action = $this->filamentAction;
 
         if ($action instanceof Closure) {
@@ -381,6 +391,35 @@ class CommandItem implements Arrayable
         }
 
         return $action instanceof Action ? $action : null;
+    }
+
+    /**
+     * The modal behind `requiresConfirmation()`. The closure runs only after
+     * the palette has re-authorized the command for the submitted request.
+     */
+    protected function confirmationAction(): Action
+    {
+        $action = Action::make('palette')
+            ->label($this->label)
+            ->requiresConfirmation()
+            ->modalHeading($this->confirmationHeading ?? $this->label)
+            ->action(function (Action $action): void {
+                $result = $this->execute();
+
+                if (is_string($result) && filled($result)) {
+                    $action->redirect($result);
+                }
+            });
+
+        if ($this->confirmationDescription !== null) {
+            $action->modalDescription($this->confirmationDescription);
+        }
+
+        if ($this->icon !== null) {
+            $action->modalIcon($this->icon);
+        }
+
+        return $action;
     }
 
     /**
@@ -510,11 +549,33 @@ class CommandItem implements Arrayable
         return $this;
     }
 
+    /**
+     * Ask before running an `action()` closure. The palette mounts a
+     * confirmation modal, then runs the closure on the server once confirmed.
+     */
+    public function requiresConfirmation(
+        bool $condition = true,
+        ?string $heading = null,
+        ?string $description = null,
+    ): static {
+        $this->requiresConfirmation = $condition;
+        $this->confirmationHeading = $heading;
+        $this->confirmationDescription = $description;
+
+        return $this;
+    }
+
+    public function isConfirmationRequired(): bool
+    {
+        return $this->requiresConfirmation && $this->action !== null;
+    }
+
     public function getType(): string
     {
         return match (true) {
             $this->hasChildren() => self::TYPE_SUBMENU,
             $this->filamentAction !== null => self::TYPE_FILAMENT_ACTION,
+            $this->isConfirmationRequired() => self::TYPE_FILAMENT_ACTION,
             $this->mountAction !== null => self::TYPE_MOUNT_ACTION,
             $this->event !== null => self::TYPE_EVENT,
             $this->action !== null => self::TYPE_ACTION,
@@ -626,6 +687,7 @@ class CommandItem implements Arrayable
             'preview' => $this->preview,
             'event' => $this->event,
             'eventPayload' => (object) $this->eventPayload,
+            'requiresConfirmation' => $this->isConfirmationRequired(),
             'hasChildren' => $this->hasChildren(),
             'drillable' => $this->isDrillable(),
             'resourceScope' => $this->resourceScope,
