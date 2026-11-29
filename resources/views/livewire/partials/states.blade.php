@@ -31,6 +31,7 @@
             'close' => 'esc',
             'drill' => 'tab',
             'pin' => '⌘P',
+            'forget' => '⇧⌫',
             'actions' => '>',
             'records' => '#',
         ] as $key => $keys)

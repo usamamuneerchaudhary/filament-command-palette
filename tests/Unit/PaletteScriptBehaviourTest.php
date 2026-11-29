@@ -1,0 +1,173 @@
+<?php
+
+declare(strict_types=1);
+
+use Livewire\Livewire;
+use Symfony\Component\Process\ExecutableFinder;
+use Symfony\Component\Process\Process;
+use Usamamuneerchaudhary\CommandPalette\Livewire\CommandPalette;
+
+/**
+ * Boots the rendered Alpine component under Node with a stubbed window,
+ * then runs `$scenario` against it and returns what the scenario reports.
+ *
+ * @return array<string, mixed>
+ */
+function runPaletteScenario(string $scenario): array
+{
+    test()->actingAsPaletteUser();
+
+    $html = Livewire::test(CommandPalette::class)->html();
+    preg_match_all('#<script\b[^>]*>(.*?)</script>#s', $html, $matches);
+    preg_match('/x-data="filamentCommandPalette\((.*?)\)"/s', $html, $config);
+
+    $script = implode("\n;\n", $matches[1]);
+    $config = html_entity_decode($config[1] ?? '{}', ENT_QUOTES);
+
+    $harness = <<<'JS'
+        const listeners = new Map()
+        const dispatched = []
+        const store = {}
+        globalThis.window = globalThis
+        window.addEventListener = (type, handler) => {
+            if (!listeners.has(type)) listeners.set(type, new Set())
+            listeners.get(type).add(handler)
+        }
+        window.removeEventListener = (type, handler) => listeners.get(type)?.delete(handler)
+        window.dispatchEvent = (event) => { dispatched.push(event.type); listeners.get(event.type)?.forEach((h) => h(event)) }
+        window.localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = String(v) } }
+        window.matchMedia = () => ({ matches: false })
+        globalThis.CustomEvent = class { constructor(type, init) { this.type = type; this.detail = init?.detail } }
+        let boot = null
+        globalThis.document = {
+            addEventListener: (type, cb) => { if (type === 'alpine:init') boot = cb },
+            documentElement: { classList: { toggle() {} } },
+            querySelectorAll: () => [],
+            contains: () => false,
+        }
+        let factory = null
+        globalThis.Alpine = { data: (name, fn) => { factory = fn } }
+        const listenerCount = () => [...listeners.values()].reduce((sum, set) => sum + set.size, 0)
+        JS;
+
+    $runner = <<<JS
+        boot()
+        const calls = []
+        const make = () => {
+            const palette = factory({$config})
+            palette.\$watch = () => {}
+            palette.\$nextTick = (fn) => fn && fn()
+            palette.\$refs = {}
+            palette.\$wire = {
+                loadCommands: async () => ({ commands: [], icons: {} }),
+                runCommand: async (...args) => { calls.push(['runCommand', ...args]) },
+                mountPaletteAction: async (...args) => { calls.push(['mountPaletteAction', ...args]) },
+            }
+            return palette
+        }
+        ;(async () => {
+            const result = await (async () => { {$scenario} })()
+            process.stdout.write(JSON.stringify(result))
+        })().catch((error) => { console.error(error); process.exit(1) })
+        JS;
+
+    $path = tempnam(sys_get_temp_dir(), 'palette').'.js';
+    file_put_contents($path, $harness."\n".$script."\n".$runner);
+
+    try {
+        $process = new Process(['node', $path]);
+        $process->mustRun();
+
+        return json_decode($process->getOutput(), true, flags: JSON_THROW_ON_ERROR);
+    } finally {
+        @unlink($path);
+    }
+}
+
+beforeEach(function () {
+    if ((new ExecutableFinder)->find('node') === null) {
+        $this->markTestSkipped('Node is not installed.');
+    }
+});
+
+test('destroying the palette removes its window listeners', function () {
+    $result = runPaletteScenario(<<<'JS'
+        const before = listenerCount()
+        const palette = make()
+        palette.init()
+        const during = listenerCount()
+        palette.destroy()
+        return { before, during, after: listenerCount() }
+        JS);
+
+    expect($result['during'])->toBeGreaterThan($result['before'])
+        ->and($result['after'])->toBe($result['before']);
+});
+
+test('clicking an action records it once and runs it on the server', function () {
+    $result = runPaletteScenario(<<<'JS'
+        const palette = make()
+        palette.init()
+        const row = { id: 'cmd_1', type: 'command', kind: 'action', label: 'Clear cache', position: 0 }
+        await palette.handleClick(row, { preventDefault() {}, metaKey: false, ctrlKey: false })
+        return { recents: palette.recents, calls }
+        JS);
+
+    expect($result['recents'])->toHaveCount(1)
+        ->and($result['recents'][0]['count'])->toBe(1)
+        ->and($result['calls'][0][0])->toBe('runCommand')
+        ->and($result['calls'][0][1])->toBe('cmd_1');
+});
+
+test('clicking an event row fires the browser event instead of calling the server', function () {
+    $result = runPaletteScenario(<<<'JS'
+        const palette = make()
+        palette.init()
+        const row = { id: 'action:theme:dark', type: 'command', kind: 'event', event: 'command-palette-set-theme', eventPayload: { theme: 'dark' }, position: 0 }
+        await palette.handleClick(row, { preventDefault() {} })
+        return { dispatched, calls }
+        JS);
+
+    expect($result['dispatched'])->toContain('command-palette-set-theme')
+        ->and($result['calls'])->toBe([]);
+});
+
+test('shift backspace removes the highlighted recent', function () {
+    $result = runPaletteScenario(<<<'JS'
+        const palette = make()
+        palette.init()
+        palette.commands = [{ id: 'a', type: 'link', url: '/a', label: 'Alpha', group: 'Navigation' }]
+        palette.remember(palette.commands[0])
+        const shown = palette.results.map((c) => c.group)
+        let prevented = false
+        palette.onBackspace({ shiftKey: true, preventDefault: () => { prevented = true } })
+        return { shown, prevented, recents: palette.recents.length }
+        JS);
+
+    expect($result['shown'][0])->toBe('Recent')
+        ->and($result['prevented'])->toBeTrue()
+        ->and($result['recents'])->toBe(0);
+});
+
+test('the open event can prefill the query', function () {
+    $result = runPaletteScenario(<<<'JS'
+        const palette = make()
+        palette.init()
+        await palette.open({ query: '#inv' })
+        return { open: palette.isOpen, query: palette.query }
+        JS);
+
+    expect($result)->toBe(['open' => true, 'query' => '#inv']);
+});
+
+test('clear recents empties the stored history', function () {
+    $result = runPaletteScenario(<<<'JS'
+        const palette = make()
+        palette.init()
+        palette.remember({ id: 'a', type: 'link' })
+        window.dispatchEvent(new CustomEvent('command-palette-clear-recents'))
+        return { recents: palette.recents.length, stored: JSON.parse(window.localStorage.getItem(palette.storageKey())).length }
+        JS);
+
+    expect($result)->toBe(['recents' => 0, 'stored' => 0]);
+});

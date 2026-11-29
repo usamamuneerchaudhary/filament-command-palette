@@ -67,6 +67,20 @@ class ActionCommandProvider implements CommandProvider
             }
         }
 
+        if (($enabled['clear_recents'] ?? true) && $settings->bool('recents.enabled', true)) {
+            $commands->push(
+                CommandItem::make(
+                    label: (string) __('command-palette::command-palette.commands.clear_recents'),
+                    group: $group,
+                    icon: Heroicon::OutlinedClock,
+                    keywords: ['recent', 'history', 'clear', 'reset', 'forget'],
+                )
+                    ->id('action:clear-recents')
+                    ->priority(-5)
+                    ->dispatch('command-palette-clear-recents')
+            );
+        }
+
         if ($enabled['logout'] ?? true) {
             $commands->push(
                 CommandItem::make(
