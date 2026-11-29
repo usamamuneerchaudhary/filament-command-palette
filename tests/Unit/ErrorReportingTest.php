@@ -1,0 +1,86 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Usamamuneerchaudhary\CommandPalette\Tests\Unit;
+
+use Filament\Panel;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Exceptions;
+use RuntimeException;
+use Usamamuneerchaudhary\CommandPalette\Contracts\CommandProvider;
+use Usamamuneerchaudhary\CommandPalette\Support\CommandRegistry;
+use Usamamuneerchaudhary\CommandPalette\Support\ErrorReporter;
+
+/**
+ * The palette runs on every open and keystroke. A broken provider used to
+ * report the same error every time, for every user.
+ */
+beforeEach(function () {
+    Exceptions::fake();
+
+    config()->set('command-palette.providers', [new AlwaysBrokenProvider]);
+    config()->set('command-palette.search_providers', []);
+    config()->set('command-palette.include_publish_views_command', false);
+    config()->set('command-palette.cache.ttl', 0);
+});
+
+function openPalette(int $times): void
+{
+    foreach (range(1, $times) as $ignored) {
+        (new CommandRegistry)->all(Panel::make()->id('testing')->path('testing'));
+    }
+}
+
+test('the same failure is reported once, however often the palette opens', function () {
+    openPalette(25);
+
+    Exceptions::assertReportedCount(1);
+    Exceptions::assertReported(fn (RuntimeException $e) => $e->getMessage() === 'Resource is misconfigured');
+});
+
+test('it is reported again once the throttle window has passed', function () {
+    openPalette(3);
+    Cache::flush(); // the window expiring
+
+    openPalette(3);
+
+    Exceptions::assertReportedCount(2);
+});
+
+test('different failures are each reported', function () {
+    ErrorReporter::report(new RuntimeException('first'));
+    ErrorReporter::report(new RuntimeException('second, thrown from another line'));
+
+    Exceptions::assertReportedCount(2);
+});
+
+test('a throttle of 0 reports every occurrence', function () {
+    config()->set('command-palette.error_reporting.throttle', 0);
+
+    openPalette(5);
+
+    Exceptions::assertReportedCount(5);
+});
+
+test('it still reports when the cache is unavailable', function () {
+    Cache::shouldReceive('add')->andThrow(new RuntimeException('cache is down'));
+
+    openPalette(2);
+
+    Exceptions::assertReportedCount(2);
+});
+
+test('the same bug matches even when the message differs', function () {
+    $make = fn (int $id) => new RuntimeException("Record {$id} not found");
+
+    expect(ErrorReporter::fingerprint($make(1)))->toBe(ErrorReporter::fingerprint($make(2)));
+});
+
+final class AlwaysBrokenProvider implements CommandProvider
+{
+    public function commands(Panel $panel): iterable
+    {
+        throw new RuntimeException('Resource is misconfigured');
+    }
+}

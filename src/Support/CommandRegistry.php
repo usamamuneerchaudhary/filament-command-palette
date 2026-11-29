@@ -54,7 +54,7 @@ class CommandRegistry
             try {
                 $commands = $commands->merge($provider->commands($panel));
             } catch (\Throwable $e) {
-                report($e);
+                ErrorReporter::report($e);
             }
         }
 
@@ -91,7 +91,7 @@ class CommandRegistry
                     $provider->search($panel, $query, $limit - $commands->count())
                 );
             } catch (\Throwable $e) {
-                report($e);
+                ErrorReporter::report($e);
             }
 
             if ($commands->count() >= $limit) {
@@ -200,7 +200,7 @@ class CommandRegistry
                     $provider->searchResource($panel, $resource, $query, $limit - $commands->count())
                 );
             } catch (\Throwable $e) {
-                report($e);
+                ErrorReporter::report($e);
             }
 
             if ($commands->count() >= $limit) {
@@ -229,7 +229,7 @@ class CommandRegistry
         try {
             $commands = collect(app(ContextCommandProvider::class)->commands($panel, $context));
         } catch (\Throwable $e) {
-            report($e);
+            ErrorReporter::report($e);
 
             return collect();
         }
@@ -471,7 +471,7 @@ class CommandRegistry
                 try {
                     return $item->isVisible();
                 } catch (\Throwable $e) {
-                    report($e);
+                    ErrorReporter::report($e);
 
                     // A check that errors is treated as a denial.
                     return false;
@@ -530,7 +530,7 @@ class CommandRegistry
         try {
             return app(RecordCommandProvider::class)->commandFor($resource, $record);
         } catch (\Throwable $e) {
-            report($e);
+            ErrorReporter::report($e);
 
             return null;
         }
@@ -548,7 +548,7 @@ class CommandRegistry
             try {
                 $instance = is_object($class) ? $class : app($class);
             } catch (\Throwable $e) {
-                report($e);
+                ErrorReporter::report($e);
 
                 continue;
             }

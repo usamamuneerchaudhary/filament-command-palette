@@ -11,6 +11,7 @@ use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Collection;
 use Usamamuneerchaudhary\CommandPalette\Contracts\CommandProvider;
 use Usamamuneerchaudhary\CommandPalette\Support\CommandItem;
+use Usamamuneerchaudhary\CommandPalette\Support\ErrorReporter;
 use Usamamuneerchaudhary\CommandPalette\Support\RecordReference;
 
 class ResourceCommandProvider implements CommandProvider
@@ -28,11 +29,11 @@ class ResourceCommandProvider implements CommandProvider
                 try {
                     $this->collectResourceCommands($commands, $panel, $resource, $tenant);
                 } catch (\Throwable $e) {
-                    report($e);
+                    ErrorReporter::report($e);
                 }
             }
         } catch (\Throwable $e) {
-            report($e);
+            ErrorReporter::report($e);
         }
 
         return $commands;

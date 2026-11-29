@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Usamamuneerchaudhary\CommandPalette\Contracts\SearchesCommands;
 use Usamamuneerchaudhary\CommandPalette\Support\CommandItem;
+use Usamamuneerchaudhary\CommandPalette\Support\ErrorReporter;
 use Usamamuneerchaudhary\CommandPalette\Support\PaletteSettings;
 use Usamamuneerchaudhary\CommandPalette\Support\RecordReference;
 
@@ -46,7 +47,7 @@ class RecordCommandProvider implements SearchesCommands
                 );
             }
         } catch (\Throwable $e) {
-            report($e);
+            ErrorReporter::report($e);
         }
 
         return $commands;
@@ -101,7 +102,7 @@ class RecordCommandProvider implements SearchesCommands
                 ? $resource::getGlobalSearchResultActions($record)
                 : [];
         } catch (\Throwable $e) {
-            report($e);
+            ErrorReporter::report($e);
 
             return null;
         }
@@ -186,7 +187,7 @@ class RecordCommandProvider implements SearchesCommands
                 ->get()
                 ->values();
         } catch (\Throwable $e) {
-            report($e);
+            ErrorReporter::report($e);
 
             return collect();
         }
@@ -272,7 +273,7 @@ class RecordCommandProvider implements SearchesCommands
                 ->sortBy(fn (Model $record): int => $order[(string) $record->getKey()] ?? PHP_INT_MAX)
                 ->values();
         } catch (\Throwable $e) {
-            report($e);
+            ErrorReporter::report($e);
 
             return null;
         }

@@ -191,6 +191,20 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Error Reporting
+    |--------------------------------------------------------------------------
+    | A provider or resource that throws is skipped so the rest of the palette
+    | keeps working, and the error is reported. The palette runs on every open
+    | and keystroke, so the same failure is reported at most once per this
+    | many seconds, to keep it from flooding Sentry, Nightwatch or Flare.
+    | Set it to 0 to report every occurrence.
+    */
+    'error_reporting' => [
+        'throttle' => 3600,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Providers
     |--------------------------------------------------------------------------
     | The pipeline that produces commands. Reorder, remove, or add your own

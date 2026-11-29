@@ -107,7 +107,7 @@ class RecordReference
                 }
             }
         } catch (Throwable $e) {
-            report($e);
+            ErrorReporter::report($e);
         }
 
         return null;
@@ -135,7 +135,7 @@ class RecordReference
                 ->whereKey($parsed['key'])
                 ->first();
         } catch (Throwable $e) {
-            report($e);
+            ErrorReporter::report($e);
 
             return null;
         }

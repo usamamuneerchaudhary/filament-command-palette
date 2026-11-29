@@ -11,6 +11,7 @@ use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Collection;
 use Usamamuneerchaudhary\CommandPalette\Contracts\CommandProvider;
 use Usamamuneerchaudhary\CommandPalette\Support\CommandItem;
+use Usamamuneerchaudhary\CommandPalette\Support\ErrorReporter;
 
 class NavigationCommandProvider implements CommandProvider
 {
@@ -38,7 +39,7 @@ class NavigationCommandProvider implements CommandProvider
                 }
             }
         } catch (\Throwable $e) {
-            report($e);
+            ErrorReporter::report($e);
         }
 
         return $commands;
@@ -104,7 +105,7 @@ class NavigationCommandProvider implements CommandProvider
 
                 $this->collectItems($item->getChildItems(), $group, $commands, $depth + 1);
             } catch (\Throwable $e) {
-                report($e);
+                ErrorReporter::report($e);
             }
         }
     }

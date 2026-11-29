@@ -10,6 +10,7 @@ use Illuminate\Support\Collection;
 use Usamamuneerchaudhary\CommandPalette\Contracts\CommandProvider;
 use Usamamuneerchaudhary\CommandPalette\Filament\Pages\PublishCommandPaletteViewsPage;
 use Usamamuneerchaudhary\CommandPalette\Support\CommandItem;
+use Usamamuneerchaudhary\CommandPalette\Support\ErrorReporter;
 use Usamamuneerchaudhary\CommandPalette\Support\PaletteSettings;
 
 class CustomCommandProvider implements CommandProvider
@@ -51,7 +52,7 @@ class CustomCommandProvider implements CommandProvider
             $result = $callback($panel);
         } catch (\Throwable $e) {
             // One broken custom command should never take the palette down.
-            report($e);
+            ErrorReporter::report($e);
 
             return [];
         }

@@ -9,6 +9,7 @@ use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Collection;
 use Usamamuneerchaudhary\CommandPalette\Contracts\HasPaletteCommands;
 use Usamamuneerchaudhary\CommandPalette\Support\CommandItem;
+use Usamamuneerchaudhary\CommandPalette\Support\ErrorReporter;
 use Usamamuneerchaudhary\CommandPalette\Support\PaletteContext;
 
 class ContextCommandProvider
@@ -30,7 +31,7 @@ class ContextCommandProvider
             try {
                 $items = $class::getPaletteCommands();
             } catch (\Throwable $e) {
-                report($e);
+                ErrorReporter::report($e);
 
                 continue;
             }

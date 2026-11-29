@@ -14,6 +14,7 @@ use Illuminate\Support\Collection;
 use Throwable;
 use Usamamuneerchaudhary\CommandPalette\Contracts\HasPaletteRecordActions;
 use Usamamuneerchaudhary\CommandPalette\Support\CommandItem;
+use Usamamuneerchaudhary\CommandPalette\Support\ErrorReporter;
 use Usamamuneerchaudhary\CommandPalette\Support\RecordReference;
 
 class RecordActionProvider
@@ -186,7 +187,7 @@ class RecordActionProvider
         try {
             $items = $resource::getPaletteRecordActions($record);
         } catch (Throwable $e) {
-            report($e);
+            ErrorReporter::report($e);
 
             return [];
         }

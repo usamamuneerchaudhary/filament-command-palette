@@ -9,6 +9,7 @@ use Filament\Panel;
 use Filament\Support\Icons\Heroicon;
 use Usamamuneerchaudhary\CommandPalette\Contracts\CommandProvider;
 use Usamamuneerchaudhary\CommandPalette\Support\CommandItem;
+use Usamamuneerchaudhary\CommandPalette\Support\ErrorReporter;
 
 class PageCommandProvider implements CommandProvider
 {
@@ -53,7 +54,7 @@ class PageCommandProvider implements CommandProvider
                 );
             }
         } catch (\Throwable $e) {
-            report($e);
+            ErrorReporter::report($e);
         }
 
         return $commands;

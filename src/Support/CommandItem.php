@@ -374,7 +374,7 @@ class CommandItem implements Arrayable
             try {
                 $action = $this->callInvokable($action, $this->boundRecord);
             } catch (\Throwable $e) {
-                report($e);
+                ErrorReporter::report($e);
 
                 return null;
             }
@@ -394,7 +394,7 @@ class CommandItem implements Arrayable
             try {
                 $result = $source($this);
             } catch (\Throwable $e) {
-                report($e);
+                ErrorReporter::report($e);
 
                 return [];
             }
@@ -666,7 +666,7 @@ class CommandItem implements Arrayable
         try {
             return (bool) $this->callInvokable($condition, $this->boundRecord);
         } catch (\Throwable $e) {
-            report($e);
+            ErrorReporter::report($e);
 
             return false;
         }

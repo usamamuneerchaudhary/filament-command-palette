@@ -10,6 +10,7 @@ use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Collection;
 use Usamamuneerchaudhary\CommandPalette\Contracts\CommandProvider;
 use Usamamuneerchaudhary\CommandPalette\Support\CommandItem;
+use Usamamuneerchaudhary\CommandPalette\Support\ErrorReporter;
 use Usamamuneerchaudhary\CommandPalette\Support\PaletteSettings;
 use Usamamuneerchaudhary\CommandPalette\Support\PanelAccess;
 
@@ -136,7 +137,7 @@ class ActionCommandProvider implements CommandProvider
                 );
             }
         } catch (\Throwable $e) {
-            report($e);
+            ErrorReporter::report($e);
         }
 
         return $commands;
@@ -218,7 +219,7 @@ class ActionCommandProvider implements CommandProvider
                 );
             }
         } catch (\Throwable $e) {
-            report($e);
+            ErrorReporter::report($e);
         }
 
         return $commands;

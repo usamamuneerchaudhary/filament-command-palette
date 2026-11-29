@@ -108,7 +108,7 @@ class PaletteContext
         } catch (ModelNotFoundException) {
             return null;
         } catch (\Throwable $e) {
-            report($e);
+            ErrorReporter::report($e);
 
             return null;
         }
@@ -191,7 +191,7 @@ class PaletteContext
                 }
             }
         } catch (\Throwable $e) {
-            report($e);
+            ErrorReporter::report($e);
 
             return false;
         }
