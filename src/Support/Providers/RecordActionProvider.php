@@ -15,6 +15,7 @@ use Throwable;
 use Usamamuneerchaudhary\CommandPalette\Contracts\HasPaletteRecordActions;
 use Usamamuneerchaudhary\CommandPalette\Support\CommandItem;
 use Usamamuneerchaudhary\CommandPalette\Support\ErrorReporter;
+use Usamamuneerchaudhary\CommandPalette\Support\PaletteSettings;
 use Usamamuneerchaudhary\CommandPalette\Support\RecordReference;
 
 class RecordActionProvider
