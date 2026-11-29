@@ -3,8 +3,9 @@
 declare(strict_types=1);
 
 /**
- * Mirrors the Alpine `fuzzy()` helper in resources/views/livewire/partials/script.blade.php.
- * Keep the two in step: the browser is what ranks commands.
+ * Mirrors the single-word `fuzzyFolded()` helper in
+ * resources/views/livewire/partials/search-functions.blade.php. SearchScriptTest
+ * runs the real helpers under Node; this copy keeps coverage when Node is absent.
  *
  * @return array{score: int, positions: array<int, int>}|null
  */

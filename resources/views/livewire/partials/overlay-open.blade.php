@@ -8,7 +8,7 @@
     x-data="filamentCommandPalette(@js($paletteConfig))"
     x-mousetrap.global.{{ $mousetrapBindings }}="open()"
     x-on:keydown.escape.window="requestClose()"
-    x-on:open-command-palette.window="open()"
+    x-on:open-command-palette.window="open($event.detail)"
 >
     <div
         x-show="isOpen"

@@ -4,87 +4,7 @@
             if (window.__filamentCommandPaletteRegistered) return
             window.__filamentCommandPaletteRegistered = true
 
-            const WORD_BOUNDARY = /[\s\-_/:.,()\[\]]/
-
-            /**
-             * Subsequence match with bonuses for prefixes, word starts and runs.
-             * Returns null when the needle is not present at all, otherwise a
-             * score plus the matched positions so the label can be highlighted.
-             */
-            function fuzzy(needle, haystack) {
-                if (!needle) return { score: 0, positions: [] }
-                if (!haystack) return null
-
-                const hay = haystack.toLowerCase()
-                const exact = hay.indexOf(needle)
-
-                if (exact !== -1) {
-                    const positions = []
-                    for (let i = 0; i < needle.length; i++) positions.push(exact + i)
-
-                    let score = 120 - exact
-                    if (exact === 0) score += 60
-                    else if (WORD_BOUNDARY.test(hay[exact - 1])) score += 35
-
-                    return { score, positions }
-                }
-
-                const positions = []
-                let score = 0
-                let hayIndex = 0
-                let run = 0
-
-                for (let i = 0; i < needle.length; i++) {
-                    const found = hay.indexOf(needle[i], hayIndex)
-                    if (found === -1) return null
-
-                    let points = 8
-                    if (found === 0) points += 25
-                    else if (WORD_BOUNDARY.test(hay[found - 1])) points += 18
-
-                    if (found === hayIndex && i > 0) {
-                        run += 1
-                        points += run * 6
-                    } else {
-                        run = 0
-                        points -= Math.min(found - hayIndex, 8)
-                    }
-
-                    score += points
-                    positions.push(found)
-                    hayIndex = found + 1
-                }
-
-                return { score: Math.max(score, 1), positions }
-            }
-
-            function escapeHtml(value) {
-                return String(value ?? '').replace(/[&<>"']/g, (c) => ({
-                    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-                }[c]))
-            }
-
-            /**
-             * Escape first, then wrap matched characters. Labels come from
-             * application code and translations, so they are never trusted.
-             */
-            function highlight(label, positions) {
-                const safe = String(label ?? '')
-                if (!positions || !positions.length) return escapeHtml(safe)
-
-                const marked = new Set(positions)
-                let html = ''
-                let open = false
-
-                for (let i = 0; i < safe.length; i++) {
-                    const hit = marked.has(i)
-                    if (hit && !open) { html += '<mark class="fi-cp-mark">'; open = true }
-                    if (!hit && open) { html += '</mark>'; open = false }
-                    html += escapeHtml(safe[i])
-                }
-
-                return open ? html + '</mark>' : html
-            }
+@include('command-palette::livewire.partials.search-functions')
 
             Alpine.data('filamentCommandPalette', (config) => ({
                 config,
@@ -114,12 +34,14 @@
                 hasTableSelection: false,
                 pendingChord: null,
                 chordTimer: null,
+                listeners: [],
 
                 init() {
                     this.recents = this.readRecents()
                     this.pins = this.readPins()
                     this.bindChords()
                     this.bindPinShortcut()
+                    this.listen('command-palette-clear-recents', () => this.clearRecents())
                     this.$watch('query', () => {
                         this.selectedIndex = 0
                         this.parseMode()
@@ -127,8 +49,38 @@
                     })
                 },
 
-                async open() {
-                    if (this.isOpen) return
+                /**
+                 * Alpine calls this when the component leaves the DOM. With
+                 * spa() the palette is rebuilt on every wire:navigate, so
+                 * window listeners have to go with it or they pile up.
+                 */
+                destroy() {
+                    for (const [type, handler] of this.listeners) {
+                        window.removeEventListener(type, handler)
+                    }
+
+                    this.listeners = []
+                    this.clearPendingChord()
+                    clearTimeout(this.searchTimer)
+                    this.lockScroll(false)
+                },
+
+                listen(type, handler) {
+                    window.addEventListener(type, handler)
+                    this.listeners.push([type, handler])
+                },
+
+                /**
+                 * Opens the palette. `$dispatch('open-command-palette', { query: '#' })`
+                 * opens it with a query already typed, which also selects a mode.
+                 */
+                async open(options = {}) {
+                    const query = typeof options?.query === 'string' ? options.query : null
+
+                    if (this.isOpen) {
+                        if (query !== null) this.prefill(query)
+                        return
+                    }
 
                     this.lastFocused = document.activeElement
                     this.isOpen = true
@@ -137,10 +89,26 @@
 
                     await this.load()
 
+                    if (query !== null) {
+                        this.prefill(query)
+                        return
+                    }
+
                     this.$nextTick(() => {
                         this.selectedIndex = 0
                         this.$refs.searchInput?.focus()
                         this.$refs.searchInput?.select()
+                    })
+                },
+
+                prefill(query) {
+                    this.query = query
+                    this.$nextTick(() => {
+                        const input = this.$refs.searchInput
+                        if (!input) return
+
+                        input.focus()
+                        input.setSelectionRange?.(query.length, query.length)
                     })
                 },
 
@@ -339,8 +307,14 @@
                     this.mode = ({ '>': 'actions', '#': 'records', '?': 'help' })[first] ?? null
                 },
 
+                /** What the server searches. Accents are kept so the database can match them. */
                 get term() {
                     return (this.mode ? this.query.slice(1) : this.query).trim().toLowerCase()
+                },
+
+                /** What commands are matched against in the browser: lowercased, accents stripped. */
+                get matchTerm() {
+                    return foldTerm(this.term)
                 },
 
                 get showHelp() {
@@ -406,7 +380,7 @@
                 },
 
                 get results() {
-                    const term = this.term
+                    const term = this.matchTerm
 
                     if (!term) {
                         return this.defaultResults()
@@ -465,27 +439,17 @@
                 },
 
                 scoreCommand(command, term) {
-                    const label = fuzzy(term, command.label)
-                    const group = fuzzy(term, command.group)
-                    const description = command.description ? fuzzy(term, command.description) : null
+                    const match = scoreFields(term, [
+                        { value: command.label, weight: 1, highlight: true },
+                        { value: command.keywords ?? [], weight: 0.8 },
+                        { value: command.group, weight: 0.5 },
+                        { value: command.description, weight: 0.4 },
+                    ])
 
-                    let keyword = null
-                    for (const word of command.keywords ?? []) {
-                        const match = fuzzy(term, word)
-                        if (match && (!keyword || match.score > keyword.score)) keyword = match
-                    }
+                    if (!match) return null
 
-                    const best = Math.max(
-                        label ? label.score : -1,
-                        keyword ? keyword.score * 0.8 : -1,
-                        group ? group.score * 0.5 : -1,
-                        description ? description.score * 0.4 : -1,
-                    )
-
-                    if (best < 0) return null
-
-                    return this.decorate(command, label ? label.positions : [], {
-                        score: best + (command.priority ?? 0) + this.frecency(command.id),
+                    return this.decorate(command, match.positions, {
+                        score: match.score + (command.priority ?? 0) + this.frecency(command.id),
                     })
                 },
 
@@ -561,11 +525,12 @@
                 handleClick(item, event) {
                     if (!item) return
 
-                    const kind = item.kind ?? item.type
+                    // Rows in `flat` carry type 'command' and keep the real type under `kind`.
+                    const command = item.kind ? { ...item, type: item.kind } : item
 
-                    this.remember(item)
+                    if (command.type === 'link' && command.url && !command.hasChildren) {
+                        this.remember(command)
 
-                    if (kind === 'link' && item.url) {
                         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
                             setTimeout(() => this.close(), 0)
 
@@ -574,13 +539,14 @@
 
                         event.preventDefault()
                         this.close()
-                        this.navigateTo(item.url, item.openInNewTab)
+                        this.navigateTo(command.url, command.openInNewTab)
 
                         return
                     }
 
+                    // run() records the command itself, so it is not remembered twice.
                     event.preventDefault()
-                    this.run(item, event.metaKey || event.ctrlKey)
+                    this.run(command, event.metaKey || event.ctrlKey)
                 },
 
                 get selected() {
@@ -642,6 +608,23 @@
                         }
                     }
 
+                    if (command.type === 'copy' && typeof command.copyText === 'string') {
+                        return {
+                            id: command.id,
+                            type: command.type,
+                            label: command.label,
+                            group: command.group,
+                            icon: command.icon,
+                            description: command.description,
+                            keywords: command.keywords ?? [],
+                            badge: command.badge,
+                            copyText: command.copyText,
+                            hasChildren: false,
+                            drillable: false,
+                            snapshot: true,
+                        }
+                    }
+
                     return { id: command.id }
                 },
 
@@ -679,7 +662,7 @@
                             continue
                         }
 
-                        if (pin.snapshot && pin.url) {
+                        if (pin.snapshot && (pin.url || typeof pin.copyText === 'string')) {
                             out.push(this.decorate(pin, [], { group: this.config.pinsGroup }))
                             kept.push(pin)
                         }
@@ -694,7 +677,7 @@
                 },
 
                 bindPinShortcut() {
-                    window.addEventListener('keydown', (event) => {
+                    this.listen('keydown', (event) => {
                         if (!this.isOpen || !this.config.pinsEnabled) return
                         if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'p') return
                         if (event.shiftKey || event.altKey) return
@@ -732,11 +715,37 @@
                         .sort((a, b) => this.rank(b) - this.rank(a))
                         .slice(0, 25)
 
+                    this.persistRecents()
+                },
+
+                persistRecents() {
                     try {
                         window.localStorage.setItem(this.storageKey(), JSON.stringify(this.recents))
                     } catch (error) {
                         // Nothing to do; ranking just will not persist.
                     }
+                },
+
+                isRecent(command) {
+                    return Boolean(command) && command.group === this.config.recentsGroup
+                        && this.recents.some((entry) => entry.id === command.id)
+                },
+
+                /** Drops one command from recents, keeping the selection in place. */
+                forget(command) {
+                    if (!this.isRecent(command)) return false
+
+                    this.recents = this.recents.filter((entry) => entry.id !== command.id)
+                    this.persistRecents()
+                    this.$nextTick(() => this.moveTo(this.selectedIndex))
+
+                    return true
+                },
+
+                clearRecents() {
+                    this.recents = []
+                    this.persistRecents()
+                    this.notify(this.config.recentsClearedMessage)
                 },
 
                 rank(entry) {
@@ -840,7 +849,17 @@
                         return
                     }
 
+                    if (command.type === 'copy') {
+                        const copied = await this.copyText(command.copyText ?? '')
+                        this.close()
+                        this.notify(copied ? this.config.copiedMessage : this.config.copyFailedMessage, copied ? 'success' : 'danger')
+
+                        return
+                    }
+
+                    // Read before close(), which clears the query and the drill-down stack.
                     const context = this.contextPayload()
+                    const term = this.term
 
                     if (command.type === 'filamentAction') {
                         this.lastFocused = null
@@ -848,13 +867,14 @@
                         try {
                             await this.$wire.mountPaletteAction(
                                 command.id,
-                                this.term,
+                                term,
                                 context.pageClass,
                                 context.recordKey,
                                 context.parentId,
                             )
                         } catch (error) {
                             console.error('[command-palette] Could not mount the Filament action.', error)
+                            this.notify(this.config.failedMessage, 'danger')
                         }
                         return
                     }
@@ -864,7 +884,7 @@
                         try {
                             const result = await this.$wire.runCommand(
                                 command.id,
-                                this.term,
+                                term,
                                 context.pageClass,
                                 context.recordKey,
                                 context.parentId,
@@ -874,19 +894,69 @@
                             }
                         } catch (error) {
                             console.error('[command-palette] Could not mount the action.', error)
+                            this.notify(this.config.failedMessage, 'danger')
                         }
                         return
                     }
 
                     // Actions are resolved and re-authorized on the server.
                     this.close()
-                    this.$wire.runCommand(
-                        command.id,
-                        this.term,
-                        context.pageClass,
-                        context.recordKey,
-                        context.parentId,
-                    )
+
+                    try {
+                        await this.$wire.runCommand(
+                            command.id,
+                            term,
+                            context.pageClass,
+                            context.recordKey,
+                            context.parentId,
+                        )
+                    } catch (error) {
+                        console.error('[command-palette] Could not run the command.', error)
+                        this.notify(this.config.failedMessage, 'danger')
+                    }
+                },
+
+                async copyText(text) {
+                    try {
+                        if (navigator.clipboard && window.isSecureContext) {
+                            await navigator.clipboard.writeText(text)
+                            return true
+                        }
+                    } catch (error) {
+                        // Fall back to a hidden textarea below.
+                    }
+
+                    const area = document.createElement('textarea')
+                    area.value = text
+                    area.setAttribute('readonly', '')
+                    area.style.position = 'fixed'
+                    area.style.opacity = '0'
+                    document.body.appendChild(area)
+                    area.select()
+
+                    let copied = false
+                    try {
+                        copied = document.execCommand('copy')
+                    } catch (error) {
+                        copied = false
+                    }
+
+                    area.remove()
+
+                    return copied
+                },
+
+                /** Uses Filament's toast when it is on the page; silently does nothing otherwise. */
+                notify(message, status = 'success') {
+                    if (!message || typeof window.FilamentNotification !== 'function') return
+
+                    try {
+                        const notification = new window.FilamentNotification().title(message)
+                        if (typeof notification[status] === 'function') notification[status]()
+                        notification.send()
+                    } catch (error) {
+                        // Notifications are a nicety.
+                    }
                 },
 
                 canDrill(command) {
@@ -906,7 +976,14 @@
                 },
 
                 onBackspace(event) {
-                    if (this.query.length > 0 || !this.stack.length) return
+                    if (this.query.length > 0) return
+
+                    if (event.shiftKey && !this.stack.length) {
+                        if (this.forget(this.selected)) event.preventDefault()
+                        return
+                    }
+
+                    if (!this.stack.length) return
 
                     event.preventDefault()
                     this.popStack()
@@ -929,7 +1006,7 @@
                 bindChords() {
                     if (!this.config.chordsEnabled) return
 
-                    window.addEventListener('keydown', (event) => this.onChordKey(event))
+                    this.listen('keydown', (event) => this.onChordKey(event))
                 },
 
                 onChordKey(event) {
@@ -1019,7 +1096,10 @@
             }))
         })
 
-        // Theme commands, handled entirely in the browser.
+        // Theme commands, handled entirely in the browser. wire:navigate re-runs
+        // this script on every visit, so the listener is only added once.
+        if (!window.__filamentCommandPaletteThemeListener) {
+        window.__filamentCommandPaletteThemeListener = true
         window.addEventListener('command-palette-set-theme', (event) => {
             const theme = event.detail?.theme ?? 'system'
 
@@ -1037,5 +1117,6 @@
 
             window.dispatchEvent(new CustomEvent('theme-changed', { detail: theme }))
         })
+        }
     </script>
 @endonce

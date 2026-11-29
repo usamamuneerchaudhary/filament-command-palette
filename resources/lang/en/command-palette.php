@@ -30,6 +30,9 @@ return [
         'view' => 'View :label',
         'edit' => 'Edit :label',
         'delete' => 'Delete :label',
+        'copy_link' => 'Copy link to :label',
+        'copy_id' => 'Copy ID of :label',
+        'clear_recents' => 'Clear recent commands',
         'profile' => 'Open your profile',
         'logout' => 'Sign out',
         'switch_panel' => 'Switch to :panel',
@@ -63,6 +66,13 @@ return [
         'url' => 'URL',
     ],
 
+    'notifications' => [
+        'copied' => 'Copied to clipboard',
+        'copy_failed' => 'Could not copy to the clipboard',
+        'failed' => 'That command is no longer available',
+        'recents_cleared' => 'Recent commands cleared',
+    ],
+
     'searching' => 'Searching records',
 
     'loading' => 'Loading commands',
@@ -83,6 +93,7 @@ return [
             'back' => 'Go back',
             'drill' => 'Step inside',
             'pin' => 'Pin or unpin',
+            'forget' => 'Remove from recents',
             'actions' => 'Show actions only',
             'records' => 'Search records only',
         ],
