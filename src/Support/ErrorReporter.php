@@ -57,14 +57,19 @@ final class ErrorReporter
      * The same bug, wherever and however often it happens: the exception class,
      * the code that caused it and the provider or resource it came from.
      *
-     * Framework exceptions are thrown from one place inside vendor/ (every
-     * QueryException from Connection.php), so the first frame outside vendor/
-     * stands in for the throw site. The message is left out because it often
-     * carries record IDs or search terms that differ on every occurrence.
+     * Both the throw site and the first frame outside vendor/ count. Framework
+     * exceptions are thrown from one place inside vendor/ (every QueryException
+     * from Connection.php), so the caller tells those apart. In an app the
+     * palette itself lives in vendor/, so the caller can be public/index.php for
+     * every failure, and then the throw site tells them apart. The message is
+     * left out because it often carries record IDs or search terms that differ
+     * on every occurrence.
      */
     public static function fingerprint(Throwable $exception, ?string $context = null): string
     {
-        return sha1($exception::class.'|'.self::origin($exception).'|'.($context ?? ''));
+        $throwSite = $exception->getFile().':'.$exception->getLine();
+
+        return sha1($exception::class.'|'.$throwSite.'|'.self::origin($exception).'|'.($context ?? ''));
     }
 
     /**

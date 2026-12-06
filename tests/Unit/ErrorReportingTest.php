@@ -95,6 +95,19 @@ test('a framework exception is told apart by the code that triggered it', functi
         ->and(ErrorReporter::fingerprint($first))->not->toBe(ErrorReporter::fingerprint($second));
 });
 
+test('two different vendor failures reached from the same caller are told apart', function () {
+    require_once __DIR__.'/../Fixtures/vendor/acme/Thrower.php';
+
+    $call = fn (string $method): Throwable => rescue(fn () => \Acme\Thrower::{$method}(), fn (Throwable $e) => $e, false);
+
+    $first = $call('first');
+    $second = $call('second');
+
+    expect($first->getFile())->toContain(DIRECTORY_SEPARATOR.'vendor'.DIRECTORY_SEPARATOR)
+        ->and($first->getLine())->not->toBe($second->getLine())
+        ->and(ErrorReporter::fingerprint($first))->not->toBe(ErrorReporter::fingerprint($second));
+});
+
 final class AlwaysBrokenProvider implements CommandProvider
 {
     public function commands(Panel $panel): iterable
