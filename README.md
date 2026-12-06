@@ -236,7 +236,7 @@ CommandItem::make('Create user')->mountAction('create')
 
 ### Pins
 
-With the palette open, `⌘P` / `Ctrl+P` pins or unpins the highlighted result. Pins are stored per panel in the browser. Links and copy commands, including those on records, keep a snapshot so they survive a reload. `->pins(false)` turns this off.
+With the palette open, `⌘P` / `Ctrl+P` pins or unpins the highlighted result. Pins are stored in the browser, per panel and per user. Links and copy commands, including those on records, keep a snapshot so they survive a reload. `->pins(false)` turns this off.
 
 ### Recents
 
@@ -248,7 +248,7 @@ On an empty search, `⇧⌫` removes the highlighted recent. The built-in **Clea
 CommandItem::make('Copy API base URL')->copy(config('services.api.url'))
 ```
 
-The text travels to the browser with the command, so only copy values the user is allowed to see. When you Tab into a record, **Copy link** and **Copy ID** are added automatically. `built_in_commands.copy` turns them off.
+The text travels to the browser with the command, so only copy values the user is allowed to see. When you Tab into a record, **Copy link** and **Copy ID** are added automatically. Copy ID copies the record's route key, the same value its URLs use. `built_in_commands.copy` turns them off.
 
 ### Opening the palette from your own code
 

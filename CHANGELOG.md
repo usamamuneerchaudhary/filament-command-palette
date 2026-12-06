@@ -3,6 +3,19 @@
 All notable changes to `filament-command-palette` will be documented in this file.
 
 
+## 2.6
+
+### Fixed
+
+- Two different failures could hide each other for an hour. Errors were grouped by where they were thrown, and framework exceptions are all thrown from the same place inside `vendor/` (every `QueryException` from `Connection.php`), so a second broken resource with a different SQL error went unreported. Errors are now grouped by the first frame outside `vendor/` and by the provider or resource that failed. `ErrorReporter::report()` and `fingerprint()` take an optional context class.
+- Recents and pins were stored per panel, not per user, so whoever signed in next on the same browser saw the previous user's recent and pinned commands, including copy commands with record links and IDs. They are now stored per panel and per user, under a key hashed with your app key.
+- A command using `requiresConfirmation()` on a record page did not receive the page's record after confirming, while the same command without confirmation did.
+
+### Changed
+
+- **Copy ID** copies the record's route key, the value its URLs use, instead of the primary key. Apps whose URLs use a UUID or slug get that value.
+- Existing recents and pins are not carried over to the new per-user storage, so each user starts with an empty list once.
+
 ## 2.5
 
 ### Fixed

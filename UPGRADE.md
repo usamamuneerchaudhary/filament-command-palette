@@ -1,3 +1,12 @@
+# Upgrading from 2.5 to 2.6
+
+No code changes are needed. Two things change for your users:
+
+- **Recents and pins start empty once.** They are now stored per user in the browser, so the old per-panel lists are not read any more.
+- **Copy ID copies the route key.** For most models this is still the primary key. If a model sets `getRouteKeyName()`, Copy ID now copies that value instead.
+
+If you published the views, re-publish `script.blade.php` to pick up the per-user storage.
+
 # Upgrading from v1 to v2
 
 Most applications need one change: moving custom commands off the config file.
