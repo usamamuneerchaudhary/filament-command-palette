@@ -3,6 +3,17 @@
 All notable changes to `filament-command-palette` will be documented in this file.
 
 
+## 2.7
+
+### Fixed
+
+- Two different failures inside vendor code could still be grouped as one. In an app the palette itself lives in `vendor/`, so the first frame outside `vendor/` was often `public/index.php` for every failure. Errors are now grouped by where they were thrown as well as by that frame.
+- The per-panel recents and pins that 2.6 stopped reading were left in the browser, so a previous user's history stayed in localStorage on a shared machine. The palette now removes them when it starts.
+
+### Changed
+
+- The Composer download no longer includes tests, CI config, screenshots, artwork or development config. It is under 300 KB instead of about 1.9 MB.
+
 ## 2.6
 
 ### Fixed

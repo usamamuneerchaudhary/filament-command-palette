@@ -1,3 +1,7 @@
+# Upgrading from 2.6 to 2.7
+
+No code changes are needed. If you published the views, re-publish `script.blade.php` so the old shared recents and pins are removed from your users' browsers.
+
 # Upgrading from 2.5 to 2.6
 
 No code changes are needed. Two things change for your users:
