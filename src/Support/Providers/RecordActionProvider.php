@@ -183,7 +183,9 @@ class RecordActionProvider
 
     /**
      * Copy link and Copy ID. The link is the view or edit page the user was
-     * just offered, so nothing is copied that they could not open.
+     * just offered, so nothing is copied that they could not open. Copy ID
+     * copies the route key, the value the record's URLs already show, so an
+     * app that keeps primary keys out of its URLs keeps them off the clipboard.
      *
      * @param  class-string<resource>  $resource
      * @return array<int, CommandItem>
@@ -211,8 +213,9 @@ class RecordActionProvider
         }
 
         $key = $record->getKey();
+        $routeKey = $record->getRouteKey();
 
-        if (is_int($key) || (is_string($key) && $key !== '')) {
+        if ((is_int($key) || (is_string($key) && $key !== '')) && (is_int($routeKey) || (is_string($routeKey) && $routeKey !== ''))) {
             $out[] = CommandItem::make(
                 label: (string) __('command-palette::command-palette.commands.copy_id', ['label' => $title]),
                 group: $group,
@@ -220,7 +223,7 @@ class RecordActionProvider
                 keywords: ['copy', 'id', 'key', 'identifier', $title],
             )
                 ->id(RecordReference::childId($resource, $key, 'copy-id'))
-                ->copy((string) $key)
+                ->copy((string) $routeKey)
                 ->bindRecord($record);
         }
 
