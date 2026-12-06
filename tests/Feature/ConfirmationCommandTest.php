@@ -97,7 +97,7 @@ test('a confirmed command on a record page receives that record', function () {
 
     $item = CommandItem::make('Archive')
         ->id('confirm:archive')
-        ->action(function (?PaletteUser $record = null): void {
+        ->action(function (CommandItem $item, ?PaletteUser $record = null): void {
             ConfirmationSpy::$record = $record;
         })
         ->requiresConfirmation();
