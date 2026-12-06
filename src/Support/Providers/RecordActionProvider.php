@@ -240,7 +240,7 @@ class RecordActionProvider
         try {
             $items = $resource::getPaletteRecordActions($record);
         } catch (Throwable $e) {
-            ErrorReporter::report($e);
+            ErrorReporter::report($e, $resource);
 
             return [];
         }

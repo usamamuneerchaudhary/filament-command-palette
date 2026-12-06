@@ -17,13 +17,19 @@ use Throwable;
  * on every search, for every user. That burns Sentry, Nightwatch or Flare
  * quota fast.
  *
- * Now the same failure (same exception class, thrown from the same place) is
- * reported at most once per `error_reporting.throttle` seconds. Set it to 0 to
- * report every occurrence.
+ * Now the same failure (same exception class, caused by the same code, in the
+ * same provider or resource) is reported at most once per
+ * `error_reporting.throttle` seconds. Set it to 0 to report every occurrence.
  */
 final class ErrorReporter
 {
-    public static function report(Throwable $exception): void
+    /**
+     * Report the exception unless the same failure was reported within the window.
+     *
+     * @param  string|null  $context  the provider, resource or page class that failed, so
+     *                                two broken resources never hide each other
+     */
+    public static function report(Throwable $exception, ?string $context = null): void
     {
         $seconds = (int) config('command-palette.error_reporting.throttle', 3600);
 
@@ -33,7 +39,7 @@ final class ErrorReporter
             return;
         }
 
-        $key = 'command-palette:reported:'.self::fingerprint($exception);
+        $key = 'command-palette:reported:'.self::fingerprint($exception, $context);
 
         try {
             $isFirst = Cache::add($key, true, $seconds);
@@ -48,12 +54,35 @@ final class ErrorReporter
     }
 
     /**
-     * The same bug, wherever and however often it happens: the exception class
-     * and the place it was thrown. The message is left out because it often
+     * The same bug, wherever and however often it happens: the exception class,
+     * the code that caused it and the provider or resource it came from.
+     *
+     * Framework exceptions are thrown from one place inside vendor/ (every
+     * QueryException from Connection.php), so the first frame outside vendor/
+     * stands in for the throw site. The message is left out because it often
      * carries record IDs or search terms that differ on every occurrence.
      */
-    public static function fingerprint(Throwable $exception): string
+    public static function fingerprint(Throwable $exception, ?string $context = null): string
     {
-        return sha1($exception::class.'|'.$exception->getFile().':'.$exception->getLine());
+        return sha1($exception::class.'|'.self::origin($exception).'|'.($context ?? ''));
+    }
+
+    /**
+     * The first file and line outside vendor/, or the throw site when every frame is in vendor/.
+     */
+    protected static function origin(Throwable $exception): string
+    {
+        $frames = [['file' => $exception->getFile(), 'line' => $exception->getLine()], ...$exception->getTrace()];
+        $vendor = DIRECTORY_SEPARATOR.'vendor'.DIRECTORY_SEPARATOR;
+
+        foreach ($frames as $frame) {
+            $file = $frame['file'] ?? null;
+
+            if (is_string($file) && ! str_contains($file, $vendor)) {
+                return $file.':'.($frame['line'] ?? 0);
+            }
+        }
+
+        return $exception->getFile().':'.$exception->getLine();
     }
 }

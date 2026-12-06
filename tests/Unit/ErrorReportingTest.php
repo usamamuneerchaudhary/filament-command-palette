@@ -8,6 +8,7 @@ use Filament\Panel;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Exceptions;
 use RuntimeException;
+use Throwable;
 use Usamamuneerchaudhary\CommandPalette\Contracts\CommandProvider;
 use Usamamuneerchaudhary\CommandPalette\Support\CommandRegistry;
 use Usamamuneerchaudhary\CommandPalette\Support\ErrorReporter;
@@ -77,6 +78,23 @@ test('the same bug matches even when the message differs', function () {
     expect(ErrorReporter::fingerprint($make(1)))->toBe(ErrorReporter::fingerprint($make(2)));
 });
 
+test('the same failure in two providers is reported for each of them', function () {
+    config()->set('command-palette.providers', [new BrokenPostsProvider, new BrokenOrdersProvider]);
+
+    openPalette(5);
+
+    Exceptions::assertReportedCount(2);
+});
+
+test('a framework exception is told apart by the code that triggered it', function () {
+    $first = rescue(fn () => collect()->firstMissingMacro(), fn (Throwable $e) => $e, false);
+    $second = rescue(fn () => collect()->secondMissingMacro(), fn (Throwable $e) => $e, false);
+
+    expect($first->getFile())->toContain(DIRECTORY_SEPARATOR.'vendor'.DIRECTORY_SEPARATOR)
+        ->and($first->getFile().':'.$first->getLine())->toBe($second->getFile().':'.$second->getLine())
+        ->and(ErrorReporter::fingerprint($first))->not->toBe(ErrorReporter::fingerprint($second));
+});
+
 final class AlwaysBrokenProvider implements CommandProvider
 {
     public function commands(Panel $panel): iterable
@@ -84,3 +102,15 @@ final class AlwaysBrokenProvider implements CommandProvider
         throw new RuntimeException('Resource is misconfigured');
     }
 }
+
+abstract class BrokenBySharedCode implements CommandProvider
+{
+    public function commands(Panel $panel): iterable
+    {
+        throw new RuntimeException('Column "title" does not exist');
+    }
+}
+
+final class BrokenPostsProvider extends BrokenBySharedCode {}
+
+final class BrokenOrdersProvider extends BrokenBySharedCode {}

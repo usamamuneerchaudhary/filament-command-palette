@@ -102,7 +102,7 @@ class RecordCommandProvider implements SearchesCommands
                 ? $resource::getGlobalSearchResultActions($record)
                 : [];
         } catch (\Throwable $e) {
-            ErrorReporter::report($e);
+            ErrorReporter::report($e, $resource);
 
             return null;
         }
@@ -187,7 +187,7 @@ class RecordCommandProvider implements SearchesCommands
                 ->get()
                 ->values();
         } catch (\Throwable $e) {
-            ErrorReporter::report($e);
+            ErrorReporter::report($e, $resource);
 
             return collect();
         }
@@ -273,7 +273,7 @@ class RecordCommandProvider implements SearchesCommands
                 ->sortBy(fn (Model $record): int => $order[(string) $record->getKey()] ?? PHP_INT_MAX)
                 ->values();
         } catch (\Throwable $e) {
-            ErrorReporter::report($e);
+            ErrorReporter::report($e, $resource);
 
             return null;
         }

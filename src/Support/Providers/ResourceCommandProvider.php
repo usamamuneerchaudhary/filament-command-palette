@@ -29,7 +29,7 @@ class ResourceCommandProvider implements CommandProvider
                 try {
                     $this->collectResourceCommands($commands, $panel, $resource, $tenant);
                 } catch (\Throwable $e) {
-                    ErrorReporter::report($e);
+                    ErrorReporter::report($e, $resource);
                 }
             }
         } catch (\Throwable $e) {

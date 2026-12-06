@@ -54,7 +54,7 @@ class CommandRegistry
             try {
                 $commands = $commands->merge($provider->commands($panel));
             } catch (\Throwable $e) {
-                ErrorReporter::report($e);
+                ErrorReporter::report($e, $provider::class);
             }
         }
 
@@ -91,7 +91,7 @@ class CommandRegistry
                     $provider->search($panel, $query, $limit - $commands->count())
                 );
             } catch (\Throwable $e) {
-                ErrorReporter::report($e);
+                ErrorReporter::report($e, $provider::class);
             }
 
             if ($commands->count() >= $limit) {
@@ -200,7 +200,7 @@ class CommandRegistry
                     $provider->searchResource($panel, $resource, $query, $limit - $commands->count())
                 );
             } catch (\Throwable $e) {
-                ErrorReporter::report($e);
+                ErrorReporter::report($e, $resource);
             }
 
             if ($commands->count() >= $limit) {
@@ -530,7 +530,7 @@ class CommandRegistry
         try {
             return app(RecordCommandProvider::class)->commandFor($resource, $record);
         } catch (\Throwable $e) {
-            ErrorReporter::report($e);
+            ErrorReporter::report($e, $resource);
 
             return null;
         }
@@ -548,7 +548,7 @@ class CommandRegistry
             try {
                 $instance = is_object($class) ? $class : app($class);
             } catch (\Throwable $e) {
-                ErrorReporter::report($e);
+                ErrorReporter::report($e, is_string($class) ? $class : get_debug_type($class));
 
                 continue;
             }

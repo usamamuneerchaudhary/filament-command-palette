@@ -31,7 +31,7 @@ class ContextCommandProvider
             try {
                 $items = $class::getPaletteCommands();
             } catch (\Throwable $e) {
-                ErrorReporter::report($e);
+                ErrorReporter::report($e, $class);
 
                 continue;
             }
