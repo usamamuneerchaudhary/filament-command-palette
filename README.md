@@ -1,3 +1,12 @@
+<p align="center">
+  <a href="https://github.com/usamamuneerchaudhary/filament-command-palette">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/usamamuneerchaudhary/filament-command-palette/main/art/banner/readme-banner-dark.png">
+      <img alt="Filament Command Palette. Press ⌘K and go anywhere in your Filament panel: pages, records, actions." src="https://raw.githubusercontent.com/usamamuneerchaudhary/filament-command-palette/main/art/banner/readme-banner-light.png" width="100%">
+    </picture>
+  </a>
+</p>
+
 # Filament Command Palette
 
 [![Latest Version on Packagist](https://img.shields.io/packagist/v/usamamuneerchaudhary/filament-command-palette?style=flat-square)](https://packagist.org/packages/usamamuneerchaudhary/filament-command-palette)
@@ -6,7 +15,7 @@
 [![Daily Downloads](https://img.shields.io/packagist/dd/usamamuneerchaudhary/filament-command-palette?style=flat-square)](https://packagist.org/packages/usamamuneerchaudhary/filament-command-palette)
 [![Licence](https://img.shields.io/packagist/l/usamamuneerchaudhary/filament-command-palette?style=flat-square)](LICENSE.md)
 
-![Filament Command Palette](public/gifs/filament-command-palatte.gif)
+![Filament Command Palette in action](https://raw.githubusercontent.com/usamamuneerchaudhary/filament-command-palette/main/public/gifs/filament-command-palatte.gif)
 
 Press `⌘K` and go anywhere in your panel — a page, a record, or an action — without touching the sidebar.
 
