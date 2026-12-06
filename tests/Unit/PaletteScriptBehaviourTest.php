@@ -35,7 +35,7 @@ function runPaletteScenario(string $scenario): array
         }
         window.removeEventListener = (type, handler) => listeners.get(type)?.delete(handler)
         window.dispatchEvent = (event) => { dispatched.push(event.type); listeners.get(event.type)?.forEach((h) => h(event)) }
-        window.localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = String(v) } }
+        window.localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = String(v) }, removeItem: (k) => { delete store[k] } }
         window.matchMedia = () => ({ matches: false })
         globalThis.CustomEvent = class { constructor(type, init) { this.type = type; this.detail = init?.detail } }
         let boot = null
@@ -181,4 +181,16 @@ test('recents and pins are stored under the signed-in user', function () {
     expect($result['userKey'])->toMatch('/^[0-9a-f]{16}$/')
         ->and($result['recents'])->toEndWith(':'.$result['userKey'])
         ->and($result['pins'])->toEndWith(':'.$result['userKey']);
+});
+
+test('the old shared recents and pins are removed from the browser', function () {
+    $result = runPaletteScenario(<<<'JS'
+        const palette = make()
+        const shared = ['recents', 'pins'].map((kind) => `filament-command-palette:${kind}:${palette.config.panelKey}`)
+        shared.forEach((key) => window.localStorage.setItem(key, JSON.stringify([{ id: 'old', label: 'Previous user' }])))
+        palette.init()
+        return { shared: shared.map((key) => window.localStorage.getItem(key)), own: palette.storageKey() !== shared[0] }
+        JS);
+
+    expect($result)->toBe(['shared' => [null, null], 'own' => true]);
 });

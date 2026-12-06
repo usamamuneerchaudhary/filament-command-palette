@@ -37,6 +37,7 @@
                 listeners: [],
 
                 init() {
+                    this.forgetSharedStorage()
                     this.recents = this.readRecents()
                     this.pins = this.readPins()
                     this.bindChords()
@@ -559,6 +560,20 @@
 
                 get isEmpty() {
                     return !this.isLoading && this.resultCount === 0 && !this.showHelp
+                },
+
+                /**
+                 * Before 2.6, recents and pins were stored per panel for everyone on
+                 * the browser. Those lists are no longer read, so remove them rather
+                 * than leave a previous user's history behind.
+                 */
+                forgetSharedStorage() {
+                    try {
+                        window.localStorage.removeItem(`filament-command-palette:recents:${this.config.panelKey}`)
+                        window.localStorage.removeItem(`filament-command-palette:pins:${this.config.panelKey}`)
+                    } catch (error) {
+                        return
+                    }
                 },
 
                 storageKey() {
