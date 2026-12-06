@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Usamamuneerchaudhary\CommandPalette\Tests\Unit;
 
+use Acme\Thrower;
 use Filament\Panel;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Exceptions;
@@ -98,7 +99,7 @@ test('a framework exception is told apart by the code that triggered it', functi
 test('two different vendor failures reached from the same caller are told apart', function () {
     require_once __DIR__.'/../Fixtures/vendor/acme/Thrower.php';
 
-    $call = fn (string $method): Throwable => rescue(fn () => \Acme\Thrower::{$method}(), fn (Throwable $e) => $e, false);
+    $call = fn (string $method): Throwable => rescue(fn () => Thrower::{$method}(), fn (Throwable $e) => $e, false);
 
     $first = $call('first');
     $second = $call('second');
