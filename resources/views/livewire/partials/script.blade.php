@@ -562,11 +562,11 @@
                 },
 
                 storageKey() {
-                    return `filament-command-palette:recents:${this.config.panelKey}`
+                    return `filament-command-palette:recents:${this.config.panelKey}:${this.config.userKey}`
                 },
 
                 pinStorageKey() {
-                    return `filament-command-palette:pins:${this.config.panelKey}`
+                    return `filament-command-palette:pins:${this.config.panelKey}:${this.config.userKey}`
                 },
 
                 readPins() {

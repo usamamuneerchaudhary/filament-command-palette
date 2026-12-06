@@ -171,3 +171,14 @@ test('clear recents empties the stored history', function () {
 
     expect($result)->toBe(['recents' => 0, 'stored' => 0]);
 });
+
+test('recents and pins are stored under the signed-in user', function () {
+    $result = runPaletteScenario(<<<'JS'
+        const palette = make()
+        return { recents: palette.storageKey(), pins: palette.pinStorageKey(), userKey: palette.config.userKey }
+        JS);
+
+    expect($result['userKey'])->toMatch('/^[0-9a-f]{16}$/')
+        ->and($result['recents'])->toEndWith(':'.$result['userKey'])
+        ->and($result['pins'])->toEndWith(':'.$result['userKey']);
+});

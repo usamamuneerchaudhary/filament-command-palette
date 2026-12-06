@@ -280,6 +280,7 @@ class CommandPalette extends Component implements HasActions, HasSchemas
             'paletteConfig' => [
                 'id' => 'fi-cp-'.md5($panelKey.$template),
                 'panelKey' => $panelKey,
+                'userKey' => $this->storageUserKey(),
                 'maxResults' => $settings->maxResults(),
                 'recordSearch' => $settings->bool('record_search.enabled', true),
                 'recentsEnabled' => $settings->bool('recents.enabled', true),
@@ -457,6 +458,24 @@ class CommandPalette extends Component implements HasActions, HasSchemas
         return RecordReference::resourceByHash($panel, strtolower($scope)) === null
             ? null
             : strtolower($scope);
+    }
+
+    /**
+     * A per-user part of the browser storage keys, so recents and pins never carry over
+     * to whoever signs in next on the same browser. Hashed with the app key so the user
+     * id itself is not exposed.
+     */
+    protected function storageUserKey(): string
+    {
+        $userId = null;
+
+        try {
+            $userId = Filament::auth()->id();
+        } catch (\Throwable) {
+            $userId = null;
+        }
+
+        return substr(hash_hmac('sha256', (string) ($userId ?? 'guest'), (string) config('app.key')), 0, 16);
     }
 
     protected function recordSearchRateLimitKey(Panel $panel): string
