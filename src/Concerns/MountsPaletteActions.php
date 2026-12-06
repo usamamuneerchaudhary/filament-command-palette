@@ -125,6 +125,10 @@ trait MountsPaletteActions
 
     /**
      * Resolves a Filament-action command and refuses anything else.
+     *
+     * A confirmed `action()` closure gets the current page's record, as it would
+     * through runCommand() without confirmation. Other Filament actions are left
+     * alone, because binding a record changes how Filament mounts them.
      */
     protected function authorizedFilamentCommand(
         string $id,
@@ -151,6 +155,10 @@ trait MountsPaletteActions
 
         if ($command->needsRecord() && $command->getBoundRecord() === null) {
             throw CommandNotAuthorized::make($id);
+        }
+
+        if ($command->isConfirmationRequired() && $command->getBoundRecord() === null) {
+            $command->bindRecord($context->record());
         }
 
         return $command;

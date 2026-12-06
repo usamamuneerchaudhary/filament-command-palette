@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Usamamuneerchaudhary\CommandPalette\Tests\Feature;
 
+use Filament\Facades\Filament;
 use Filament\Panel;
 use Livewire\Livewire;
 use Usamamuneerchaudhary\CommandPalette\Contracts\CommandProvider;
 use Usamamuneerchaudhary\CommandPalette\Exceptions\CommandNotAuthorized;
 use Usamamuneerchaudhary\CommandPalette\Livewire\CommandPalette;
 use Usamamuneerchaudhary\CommandPalette\Support\CommandItem;
+use Usamamuneerchaudhary\CommandPalette\Tests\Fixtures\ContextualUserResource;
+use Usamamuneerchaudhary\CommandPalette\Tests\Fixtures\PaletteUser;
 
 beforeEach(function () {
     config()->set('command-palette.include_publish_views_command', false);
@@ -17,6 +20,7 @@ beforeEach(function () {
     config()->set('command-palette.cache.ttl', 0);
 
     ConfirmationSpy::$runs = 0;
+    ConfirmationSpy::$record = null;
 
     $this->actingAsPaletteUser();
 });
@@ -86,6 +90,27 @@ test('a string returned after confirming redirects', function () {
         ->assertRedirect('/admin/after-reset');
 });
 
+test('a confirmed command on a record page receives that record', function () {
+    Filament::getPanel('admin')->resources([ContextualUserResource::class]);
+
+    $user = PaletteUser::query()->create(['name' => 'Ada', 'email' => 'ada@example.com']);
+
+    $item = CommandItem::make('Archive')
+        ->id('confirm:archive')
+        ->action(function (?PaletteUser $record = null): void {
+            ConfirmationSpy::$record = $record;
+        })
+        ->requiresConfirmation();
+
+    config()->set('command-palette.providers', [new ConfirmationProvider([$item])]);
+
+    $component = Livewire::test(CommandPalette::class);
+    $component->call('mountPaletteAction', $item->getId(), null, ContextualUserResource::class, $user->getKey());
+    $component->callMountedAction();
+
+    expect(ConfirmationSpy::$record?->getKey())->toBe($user->getKey());
+});
+
 test('an unauthorized confirmed action cannot be mounted', function () {
     $item = CommandItem::make('Forbidden')
         ->id('confirm:forbidden')
@@ -116,4 +141,6 @@ class ConfirmationProvider implements CommandProvider
 class ConfirmationSpy
 {
     public static int $runs = 0;
+
+    public static ?PaletteUser $record = null;
 }
