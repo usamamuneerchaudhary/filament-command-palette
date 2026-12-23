@@ -253,3 +253,24 @@ test('a record search still running when a submenu opens does not fill it', func
 
     expect($result)->toBe(['records' => 0, 'searching' => false]);
 });
+
+test('going back highlights the row that was stepped into', function () {
+    $result = runPaletteScenario(<<<'JS'
+        const palette = make()
+        palette.init()
+        palette.$wire.loadChildren = async () => ({ commands: [] })
+        palette.query = 'us'
+        palette.selectedIndex = 3
+        await palette.enterSubmenu({ id: 'users', label: 'Users' })
+        const ticks = []
+        palette.$nextTick = (fn) => ticks.push(fn)
+        palette.popStack()
+        clearTimeout(palette.searchTimer)
+        // Alpine runs the query watcher, which resets the selection, before next-tick callbacks.
+        palette.selectedIndex = 0
+        while (ticks.length) ticks.shift()()
+        return { index: palette.selectedIndex }
+        JS);
+
+    expect($result)->toBe(['index' => 3]);
+});

@@ -315,10 +315,14 @@
                     this.mode = previous.mode
                     this.records = previous.records
                     this.submenuCommands = previous.commands
-                    this.selectedIndex = previous.selectedIndex ?? 0
                     this.searchScope = previous.searchScope ?? null
                     this.queueRecordSearch()
-                    this.$nextTick(() => this.$refs.searchInput?.focus())
+                    this.$nextTick(() => {
+                        // Set here because the query watcher resets the selection first.
+                        this.selectedIndex = previous.selectedIndex ?? 0
+                        this.scrollToSelected()
+                        this.$refs.searchInput?.focus()
+                    })
                 },
 
                 popTo(index) {
