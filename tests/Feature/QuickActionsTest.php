@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace Usamamuneerchaudhary\CommandPalette\Tests\Feature;
 
 use Filament\Facades\Filament;
+use Illuminate\Support\Facades\Exceptions;
 use Livewire\Livewire;
+use RuntimeException;
 use Usamamuneerchaudhary\CommandPalette\Exceptions\CommandNotAuthorized;
 use Usamamuneerchaudhary\CommandPalette\Livewire\CommandPalette;
 use Usamamuneerchaudhary\CommandPalette\Support\CommandItem;
 use Usamamuneerchaudhary\CommandPalette\Support\RecordReference;
+use Usamamuneerchaudhary\CommandPalette\Tests\Fixtures\FailingRecordActionsResource;
 use Usamamuneerchaudhary\CommandPalette\Tests\Fixtures\PaletteUser;
 use Usamamuneerchaudhary\CommandPalette\Tests\Fixtures\QuickActionsResource;
 
@@ -93,3 +96,16 @@ test('the panel gate stops a denied record from being opened', function () {
 
     Livewire::test(CommandPalette::class)->instance()->loadChildren($this->adaId);
 })->throws(CommandNotAuthorized::class);
+
+test('record actions that fail part way do not take record search down', function () {
+    Exceptions::fake();
+    Filament::getPanel('admin')->resources([FailingRecordActionsResource::class]);
+
+    $results = Livewire::test(CommandPalette::class)->instance()->searchRecords('Ada');
+    $failing = collect($results)->firstWhere('id', RecordReference::id(FailingRecordActionsResource::class, $this->ada->getKey()));
+
+    expect(array_column($results, 'id'))->toContain($this->adaId)
+        ->and($failing['quickActions'])->toBe([]);
+
+    Exceptions::assertReported(RuntimeException::class);
+});

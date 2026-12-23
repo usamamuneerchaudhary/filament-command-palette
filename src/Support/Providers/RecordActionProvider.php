@@ -261,7 +261,8 @@ class RecordActionProvider
         }
 
         try {
-            $items = $resource::getPaletteRecordActions($record);
+            // Read inside the try: a generator only throws once it is iterated.
+            $items = $this->wrap($resource::getPaletteRecordActions($record));
         } catch (Throwable $e) {
             ErrorReporter::report($e, $resource);
 
@@ -270,7 +271,7 @@ class RecordActionProvider
 
         $out = [];
 
-        foreach ($this->wrap($items) as $item) {
+        foreach ($items as $item) {
             if (! $item instanceof CommandItem) {
                 continue;
             }
