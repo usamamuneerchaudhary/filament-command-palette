@@ -295,3 +295,16 @@ test('shift tab goes back a level and never steps into a row', function () {
 
     expect($result)->toBe(['atRoot' => 0, 'afterBack' => 0, 'prevented' => 1]);
 });
+
+test('shortcut hints name the modifier of the platform', function () {
+    $result = runPaletteScenario(<<<'JS'
+        const palette = make()
+        const on = (platform) => {
+            Object.defineProperty(globalThis, 'navigator', { value: { platform }, configurable: true })
+            return palette.modKey('P')
+        }
+        return [on('MacIntel'), on('Win32'), on('Linux x86_64')]
+        JS);
+
+    expect($result)->toBe(['⌘P', 'Ctrl+P', 'Ctrl+P']);
+});

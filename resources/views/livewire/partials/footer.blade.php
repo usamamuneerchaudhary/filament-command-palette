@@ -16,7 +16,7 @@
         </span>
 
         <span class="fi-cp-hint fi-cp-hint--wide" x-show="config.pinsEnabled" x-cloak>
-            <kbd class="fi-cp-kbd">⌘P</kbd>
+            <kbd class="fi-cp-kbd" x-text="modKey('P')">⌘P</kbd>
             {{ __('command-palette::command-palette.modes.help.pin') }}
         </span>
 

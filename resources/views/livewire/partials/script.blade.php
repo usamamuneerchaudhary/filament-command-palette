@@ -1010,6 +1010,11 @@
                     return Boolean(command && (command.drillable || command.hasChildren || command.type === 'submenu'))
                 },
 
+                /** The label for a shortcut that uses `mod`: Cmd on Apple devices, Ctrl elsewhere. */
+                modKey(key) {
+                    return /Mac|iPod|iPhone|iPad/.test(navigator.platform) ? `⌘${key}` : `Ctrl+${key}`
+                },
+
                 /** From the search input, Tab steps inside the highlighted row and Shift+Tab goes back. */
                 onTab(event) {
                     const command = this.selected
