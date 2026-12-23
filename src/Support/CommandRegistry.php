@@ -297,11 +297,11 @@ class CommandRegistry
             return $this->buildPayload($panel);
         }
 
-        return Cache::remember(
+        return $this->payloadsAsObjects(Cache::remember(
             $this->cacheKey($panel),
             $ttl,
-            fn (): array => $this->buildPayload($panel),
-        );
+            fn (): array => $this->payloadsAsArrays($this->buildPayload($panel)),
+        ));
     }
 
     /**
@@ -330,11 +330,64 @@ class CommandRegistry
             return $build();
         }
 
-        return Cache::remember(
+        $payload = Cache::remember(
             $this->cacheKey($panel).':client',
             $ttl,
-            $build,
+            function () use ($build): array {
+                $payload = $build();
+                $payload['commands'] = $this->payloadsAsArrays($payload['commands'] ?? []);
+
+                return $payload;
+            },
         );
+        $payload['commands'] = $this->payloadsAsObjects($payload['commands']);
+
+        return $payload;
+    }
+
+    /**
+     * Swaps the objects in serialized commands for arrays before caching. Apps can
+     * set `cache.serializable_classes` to false, and then no object survives the cache.
+     *
+     * @param  array<int, mixed>  $commands
+     * @return array<int, mixed>
+     */
+    protected function payloadsAsArrays(array $commands): array
+    {
+        return $this->castPayloads($commands, fn (mixed $payload): array => (array) $payload);
+    }
+
+    /**
+     * Restores the objects after caching, so an empty payload reaches the browser as `{}`.
+     *
+     * @param  array<int, mixed>  $commands
+     * @return array<int, mixed>
+     */
+    protected function payloadsAsObjects(array $commands): array
+    {
+        return $this->castPayloads($commands, fn (mixed $payload): object => (object) $payload);
+    }
+
+    /**
+     * @param  array<int, mixed>  $commands
+     * @param  \Closure(mixed): (array<string, mixed>|object)  $cast
+     * @return array<int, mixed>
+     */
+    protected function castPayloads(array $commands, \Closure $cast): array
+    {
+        foreach ($commands as $index => $command) {
+            if (! is_array($command)) {
+                continue;
+            }
+
+            foreach (['eventPayload', 'mountActionArguments'] as $key) {
+                if (array_key_exists($key, $command)) {
+                    $commands[$index][$key] = $cast($command[$key]);
+                }
+            }
+        }
+
+        return $commands;
     }
 
     public function forget(?Panel $panel = null): void
