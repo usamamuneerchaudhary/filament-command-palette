@@ -195,6 +195,45 @@ test('the old shared recents and pins are removed from the browser', function ()
     expect($result)->toBe(['shared' => [null, null], 'own' => true]);
 });
 
+test('a submenu that fails to load puts the search back as it was', function () {
+    $result = runPaletteScenario(<<<'JS'
+        console.error = () => {}
+        const palette = make()
+        palette.init()
+        const notices = []
+        palette.notify = (message, status) => notices.push(status)
+        palette.$wire.loadChildren = async () => { throw new Error('Forbidden') }
+        palette.query = 'us'
+        palette.selectedIndex = 2
+        await palette.enterSubmenu({ id: 'users', label: 'Users', drillable: true, resourceScope: 'abc' })
+        clearTimeout(palette.searchTimer)
+        return { query: palette.query, index: palette.selectedIndex, scope: palette.searchScope, depth: palette.stack.length, loading: palette.isLoading, notices }
+        JS);
+
+    expect($result)->toBe(['query' => 'us', 'index' => 2, 'scope' => null, 'depth' => 0, 'loading' => false, 'notices' => ['danger']]);
+});
+
+test('going back while a submenu loads ignores its late response', function () {
+    $result = runPaletteScenario(<<<'JS'
+        const palette = make()
+        palette.init()
+        await palette.open()
+        palette.$wire.loadChildren = async () => ({ commands: [{ id: 'first', type: 'link', url: '/1', label: 'First' }] })
+        await palette.enterSubmenu({ id: 'a', label: 'A' })
+        let respond
+        palette.$wire.loadChildren = () => new Promise((resolve) => { respond = resolve })
+        const pending = palette.enterSubmenu({ id: 'b', label: 'B' })
+        const duringLoad = palette.results.length
+        palette.requestClose()
+        const loading = palette.isLoading
+        respond({ commands: [{ id: 'late', type: 'link', url: '/2', label: 'Late' }] })
+        await pending
+        return { duringLoad, loading, crumbs: palette.breadcrumbs, results: palette.results.map((c) => c.id) }
+        JS);
+
+    expect($result)->toBe(['duringLoad' => 0, 'loading' => false, 'crumbs' => ['A'], 'results' => ['first']]);
+});
+
 test('a record search still running when a submenu opens does not fill it', function () {
     $result = runPaletteScenario(<<<'JS'
         const palette = make()

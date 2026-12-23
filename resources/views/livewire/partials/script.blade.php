@@ -28,6 +28,8 @@
                 stack: [],
                 breadcrumbs: [],
                 submenuCommands: null,
+                isLoadingSubmenu: false,
+                submenuToken: 0,
                 pageClass: null,
                 recordKey: null,
                 hostComponentId: null,
@@ -239,6 +241,7 @@
                 },
 
                 resetStack() {
+                    this.cancelSubmenuLoad()
                     this.stack = []
                     this.breadcrumbs = []
                     this.submenuCommands = null
@@ -246,6 +249,7 @@
                 },
 
                 async enterSubmenu(command) {
+                    this.cancelSubmenuLoad()
                     this.stack.push({
                         query: this.query,
                         mode: this.mode,
@@ -260,27 +264,49 @@
                     this.query = ''
                     this.mode = null
                     this.records = []
+                    this.submenuCommands = null
                     this.selectedIndex = 0
                     this.searchScope = command.resourceScope ?? null
                     this.isLoading = true
+                    this.isLoadingSubmenu = true
+
+                    const token = ++this.submenuToken
 
                     try {
                         const context = this.contextPayload()
                         const response = await this.$wire.loadChildren(command.id, context.pageClass, context.recordKey)
+                        // Someone went back or closed the palette while this was loading.
+                        if (token !== this.submenuToken) return
+
                         this.submenuCommands = response?.commands ?? []
                         this.icons = { ...this.icons, ...(response?.icons ?? {}) }
                     } catch (error) {
-                        this.stack.pop()
-                        this.breadcrumbs = this.stack.map((frame) => frame.breadcrumb)
+                        if (token !== this.submenuToken) return
+
                         console.error('[command-palette] Could not load submenu.', error)
-                    } finally {
-                        this.isLoading = false
-                        this.queueRecordSearch()
-                        this.$nextTick(() => this.$refs.searchInput?.focus())
+                        this.popStack()
+                        this.notify(this.config.failedMessage, 'danger')
+                        return
                     }
+
+                    this.isLoading = false
+                    this.isLoadingSubmenu = false
+                    this.queueRecordSearch()
+                    this.$nextTick(() => this.$refs.searchInput?.focus())
+                },
+
+                /** Drops a submenu request that is still running, so its response is ignored. */
+                cancelSubmenuLoad() {
+                    if (!this.isLoadingSubmenu) return
+
+                    this.submenuToken++
+                    this.isLoadingSubmenu = false
+                    this.isLoading = false
                 },
 
                 popStack() {
+                    this.cancelSubmenuLoad()
+
                     const previous = this.stack.pop()
                     if (!previous) return
 
