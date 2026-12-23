@@ -1,6 +1,8 @@
 # Upgrading from 2.7 to 2.8
 
-No code changes are needed. The stylesheet changed, so run `php artisan filament:assets` if your deploy does not already run `filament:upgrade`.
+No code changes are needed, and there are no assets to publish.
+
+Commands hidden by `visible()` or by the panel's `->authorize()` gate can no longer be run by id. If your own code calls `runCommand()` for a command you hide from the list, make that command visible instead.
 
 If a resource implements `HasPaletteRecordActions`, its `getPaletteRecordActions()` now runs for each matching record while searching, not only after stepping in. Move any queries in the method body into the command closures.
 
