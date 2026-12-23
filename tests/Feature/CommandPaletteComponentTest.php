@@ -222,6 +222,19 @@ test('the rendered palette exposes submenu and chord semantics', function () {
         ->assertSeeHtml('requestClose()')
         ->assertSeeHtml('fi-cp-chord');
 });
+test('every template gives rows a chevron button that steps inside', function () {
+    foreach (CommandPalette::TEMPLATES as $template) {
+        config()->set('command-palette.template', $template);
+
+        $html = Livewire::test(CommandPalette::class)
+            ->assertSeeHtml('title="'.e(__('command-palette::command-palette.a11y.show_actions')).'"')
+            ->html();
+
+        // A button nested in the row's link would open the record on a modified or middle click.
+        expect($html)->toMatch('#</a>(?:(?!<a\b).)*<button[^>]*class="fi-cp-drill"[^>]*enterSubmenu\(item\)#s');
+    }
+});
+
 class FeatureProvider implements CommandProvider
 {
     public function __construct(protected array $items) {}

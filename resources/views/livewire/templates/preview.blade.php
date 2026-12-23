@@ -10,7 +10,6 @@
             @include('command-palette::livewire.partials.results-list', [
                 'itemClass' => 'fi-cp-preview-item',
                 'resultsClass' => 'command-palette-results',
-                'withChevron' => true,
             ])
         </div>
 
