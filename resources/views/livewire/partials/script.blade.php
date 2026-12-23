@@ -28,6 +28,8 @@
                 stack: [],
                 breadcrumbs: [],
                 submenuCommands: null,
+                isLoadingSubmenu: false,
+                submenuToken: 0,
                 pageClass: null,
                 recordKey: null,
                 hostComponentId: null,
@@ -184,8 +186,19 @@
                     return {
                         pageClass: this.pageClass,
                         recordKey: this.recordKey,
-                        parentId: this.stack.length ? (this.stack[this.stack.length - 1].parentId ?? null) : null,
+                        parentId: this.lookupParentId(),
                     }
+                },
+
+                /**
+                 * The id the server looks a command up under: the record it is inside, at
+                 * any depth, or else the submenu that is open. Record commands only exist
+                 * under their record, so the submenu's own id is not enough there.
+                 */
+                lookupParentId() {
+                    const ids = this.stack.map((frame) => frame.parentId)
+
+                    return ids.findLast((id) => String(id).startsWith('record:')) ?? ids.at(-1) ?? null
                 },
 
                 discoverContext() {
@@ -239,6 +252,7 @@
                 },
 
                 resetStack() {
+                    this.cancelSubmenuLoad()
                     this.stack = []
                     this.breadcrumbs = []
                     this.submenuCommands = null
@@ -246,6 +260,11 @@
                 },
 
                 async enterSubmenu(command) {
+                    this.cancelSubmenuLoad()
+
+                    // Read before the push, which would make this command its own parent.
+                    const context = this.contextPayload()
+
                     this.stack.push({
                         query: this.query,
                         mode: this.mode,
@@ -260,27 +279,53 @@
                     this.query = ''
                     this.mode = null
                     this.records = []
+                    this.submenuCommands = null
                     this.selectedIndex = 0
                     this.searchScope = command.resourceScope ?? null
                     this.isLoading = true
+                    this.isLoadingSubmenu = true
+
+                    const token = ++this.submenuToken
 
                     try {
-                        const context = this.contextPayload()
-                        const response = await this.$wire.loadChildren(command.id, context.pageClass, context.recordKey)
+                        const response = await this.$wire.loadChildren(
+                            command.id,
+                            context.pageClass,
+                            context.recordKey,
+                            context.parentId,
+                        )
+                        // Someone went back or closed the palette while this was loading.
+                        if (token !== this.submenuToken) return
+
                         this.submenuCommands = response?.commands ?? []
                         this.icons = { ...this.icons, ...(response?.icons ?? {}) }
                     } catch (error) {
-                        this.stack.pop()
-                        this.breadcrumbs = this.stack.map((frame) => frame.breadcrumb)
+                        if (token !== this.submenuToken) return
+
                         console.error('[command-palette] Could not load submenu.', error)
-                    } finally {
-                        this.isLoading = false
-                        this.queueRecordSearch()
-                        this.$nextTick(() => this.$refs.searchInput?.focus())
+                        this.popStack()
+                        this.notify(this.config.failedMessage, 'danger')
+                        return
                     }
+
+                    this.isLoading = false
+                    this.isLoadingSubmenu = false
+                    this.queueRecordSearch()
+                    this.$nextTick(() => this.$refs.searchInput?.focus())
+                },
+
+                /** Drops a submenu request that is still running, so its response is ignored. */
+                cancelSubmenuLoad() {
+                    if (!this.isLoadingSubmenu) return
+
+                    this.submenuToken++
+                    this.isLoadingSubmenu = false
+                    this.isLoading = false
                 },
 
                 popStack() {
+                    this.cancelSubmenuLoad()
+
                     const previous = this.stack.pop()
                     if (!previous) return
 
@@ -289,10 +334,14 @@
                     this.mode = previous.mode
                     this.records = previous.records
                     this.submenuCommands = previous.commands
-                    this.selectedIndex = previous.selectedIndex ?? 0
                     this.searchScope = previous.searchScope ?? null
                     this.queueRecordSearch()
-                    this.$nextTick(() => this.$refs.searchInput?.focus())
+                    this.$nextTick(() => {
+                        // Set here because the query watcher resets the selection first.
+                        this.selectedIndex = previous.selectedIndex ?? 0
+                        this.scrollToSelected()
+                        this.$refs.searchInput?.focus()
+                    })
                 },
 
                 popTo(index) {
@@ -323,6 +372,11 @@
                 },
 
                 queueRecordSearch() {
+                    // Whatever was searching before no longer matches the query or scope.
+                    clearTimeout(this.searchTimer)
+                    this.isSearchingRecords = false
+                    const token = ++this.searchToken
+
                     if (!this.config.recordSearch || this.mode === 'actions' || this.mode === 'help') {
                         this.records = []
                         return
@@ -333,18 +387,14 @@
                         return
                     }
 
-                    clearTimeout(this.searchTimer)
-
                     const term = this.term
 
                     if (term.length < this.config.minCharacters) {
                         this.records = []
-                        this.isSearchingRecords = false
                         return
                     }
 
                     this.isSearchingRecords = true
-                    const token = ++this.searchToken
 
                     this.searchTimer = setTimeout(async () => {
                         try {
@@ -806,11 +856,12 @@
 
                 /** Keeps Tab inside the dialog while it is open. */
                 trapFocus(event) {
-                    const focusable = this.$refs.dialog?.querySelectorAll(
-                        'a[href], button:not([disabled]), input, [tabindex]:not([tabindex="-1"])'
-                    )
+                    // Hidden elements cannot take focus, so they must not count as the first or last stop.
+                    const focusable = [...(this.$refs.dialog?.querySelectorAll(
+                        'a[href], button:not([disabled]), input, [tabindex]'
+                    ) ?? [])].filter((el) => el.tabIndex >= 0 && el.getClientRects().length)
 
-                    if (!focusable || !focusable.length) return
+                    if (!focusable.length) return
 
                     const first = focusable[0]
                     const last = focusable[focusable.length - 1]
@@ -839,7 +890,12 @@
                     this.run(command, event?.metaKey || event?.ctrlKey)
                 },
 
-                async run(command, newTab = false) {
+                /** Runs a button on a record's row. The server looks the command up under that record. */
+                runQuickAction(action, item, event) {
+                    return this.run(action, event.metaKey || event.ctrlKey, item.id)
+                },
+
+                async run(command, newTab = false, parentId = null) {
                     if (!command) return
 
                     if (command.hasChildren || command.type === 'submenu') {
@@ -874,6 +930,7 @@
 
                     // Read before close(), which clears the query and the drill-down stack.
                     const context = this.contextPayload()
+                    if (parentId) context.parentId = parentId
                     const term = this.term
 
                     if (command.type === 'filamentAction') {
@@ -978,10 +1035,23 @@
                     return Boolean(command && (command.drillable || command.hasChildren || command.type === 'submenu'))
                 },
 
+                /** The label for a shortcut that uses `mod`: Cmd on Apple devices, Ctrl elsewhere. */
+                modKey(key) {
+                    return /Mac|iPod|iPhone|iPad/.test(navigator.platform) ? `⌘${key}` : `Ctrl+${key}`
+                },
+
+                /** From the search input, Tab steps inside the highlighted row and Shift+Tab goes back. */
                 onTab(event) {
                     const command = this.selected
+                    const inSearch = document.activeElement === this.$refs.searchInput
 
-                    if (this.canDrill(command) && document.activeElement === this.$refs.searchInput) {
+                    if (inSearch && event.shiftKey && this.stack.length) {
+                        event.preventDefault()
+                        this.popStack()
+                        return
+                    }
+
+                    if (inSearch && !event.shiftKey && this.canDrill(command)) {
                         event.preventDefault()
                         this.enterSubmenu(command)
                         return

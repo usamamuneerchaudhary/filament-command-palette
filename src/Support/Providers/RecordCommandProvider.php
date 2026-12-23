@@ -74,7 +74,9 @@ class RecordCommandProvider implements SearchesCommands
             $item = $this->commandFor($resource, $record);
 
             if ($item instanceof CommandItem) {
-                $commands->push($item);
+                $commands->push(
+                    $item->quickActions(app(RecordActionProvider::class)->quickCommands($resource, $record))
+                );
             }
         }
 

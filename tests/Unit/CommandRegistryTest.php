@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Usamamuneerchaudhary\CommandPalette\Tests\Unit;
 
 use Filament\Panel;
+use Illuminate\Support\Facades\Cache;
 use Usamamuneerchaudhary\CommandPalette\Contracts\CommandProvider;
 use Usamamuneerchaudhary\CommandPalette\Support\CommandItem;
 use Usamamuneerchaudhary\CommandPalette\Support\CommandRegistry;
@@ -179,6 +180,32 @@ test('the payload is plain serializable data', function () {
 
     $this->assertIsString(json_encode($payload));
     $this->assertSame('action', $payload[0]['type']);
+});
+
+test('cached payloads survive a cache that refuses to unserialize objects', function () {
+    config()->set('cache.stores.array.serialize', true);
+    config()->set('cache.serializable_classes', false);
+    Cache::forgetDriver('array');
+
+    registryUseProvider(new StubProvider([
+        CommandItem::make('Help')->dispatch('open-help', ['section' => 'billing']),
+        CommandItem::make('Dashboard', '/dashboard'),
+    ]));
+    config()->set('command-palette.cache.ttl', 60);
+
+    $registry = new CommandRegistry;
+    $client = fn (): array => $registry->rememberClient(registryPanel(), fn ($commands): array => [
+        'commands' => $commands->map->toArray()->all(),
+        'icons' => [],
+    ])['commands'];
+
+    foreach ([$client, fn (): array => $registry->payload(registryPanel())] as $load) {
+        $fresh = json_encode($load());
+
+        expect(json_encode($load()))->toBe($fresh)
+            ->and($fresh)->toContain('"eventPayload":{"section":"billing"}')
+            ->and($fresh)->toContain('"eventPayload":{}');
+    }
 });
 
 test('payload cache is isolated by role names', function () {

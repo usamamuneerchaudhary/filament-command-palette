@@ -91,6 +91,26 @@ class RecordActionProvider
     }
 
     /**
+     * The custom record actions marked `quick()`, for the record's row in search results.
+     *
+     * @param  class-string<resource>  $resource
+     * @return array<int, CommandItem>
+     */
+    public function quickCommands(string $resource, Model $record): array
+    {
+        if (! is_subclass_of($resource, HasPaletteRecordActions::class)) {
+            return [];
+        }
+
+        $group = $this->stringify($resource::getPluralModelLabel(), class_basename($resource));
+
+        return array_values(array_filter(
+            $this->customCommands($resource, $record, $group),
+            fn (CommandItem $item): bool => $item->isQuick() && ! $item->isDrillable(),
+        ));
+    }
+
+    /**
      * @param  Collection<int, CommandItem>  $commands
      * @param  class-string<resource>  $resource
      */
@@ -241,7 +261,8 @@ class RecordActionProvider
         }
 
         try {
-            $items = $resource::getPaletteRecordActions($record);
+            // Read inside the try: a generator only throws once it is iterated.
+            $items = $this->wrap($resource::getPaletteRecordActions($record));
         } catch (Throwable $e) {
             ErrorReporter::report($e, $resource);
 
@@ -250,7 +271,7 @@ class RecordActionProvider
 
         $out = [];
 
-        foreach ($this->wrap($items) as $item) {
+        foreach ($items as $item) {
             if (! $item instanceof CommandItem) {
                 continue;
             }

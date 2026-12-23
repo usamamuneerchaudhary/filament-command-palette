@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Usamamuneerchaudhary\CommandPalette\Tests\Feature;
 
+use Filament\Facades\Filament;
 use Filament\Panel;
 use Livewire\Livewire;
 
@@ -13,6 +14,8 @@ use Usamamuneerchaudhary\CommandPalette\Contracts\CommandProvider;
 use Usamamuneerchaudhary\CommandPalette\Exceptions\CommandNotAuthorized;
 use Usamamuneerchaudhary\CommandPalette\Livewire\CommandPalette;
 use Usamamuneerchaudhary\CommandPalette\Support\CommandItem;
+use Usamamuneerchaudhary\CommandPalette\Tests\Fixtures\ContextualUserResource;
+use Usamamuneerchaudhary\CommandPalette\Tests\Fixtures\PaletteUser;
 
 beforeEach(function () {
 
@@ -43,6 +46,27 @@ test('children load from the server and leaves execute', function () {
     $instance->runCommand('assign-role:admin');
 
     $this->assertSame('/assigned-admin', store($instance)->get('redirect'));
+});
+
+test('a nested command shown for the current record runs on that record', function () {
+    Filament::getPanel('admin')->resources([ContextualUserResource::class]);
+    $user = PaletteUser::query()->create(['name' => 'Ada', 'email' => 'ada@example.com']);
+
+    nestedUseCommands([
+        CommandItem::make('Tools')->id('tools')->children([
+            CommandItem::make('Greet')
+                ->id('tools:greet')
+                ->visible(fn (CommandItem $command, PaletteUser $record): bool => $record->name === 'Ada')
+                ->action(fn (CommandItem $command, PaletteUser $record): string => '/greeted/'.$record->name),
+        ]),
+    ]);
+
+    $instance = Livewire::test(CommandPalette::class)->instance();
+    $children = $instance->loadChildren('tools', ContextualUserResource::class, $user->getKey());
+    $instance->runCommand('tools:greet', null, ContextualUserResource::class, $user->getKey(), 'tools');
+
+    expect(array_column($children['commands'], 'id'))->toBe(['tools:greet'])
+        ->and(store($instance)->get('redirect'))->toBe('/greeted/Ada');
 });
 
 test('loading children for an unknown id is rejected', function () {

@@ -105,6 +105,7 @@ return [
         'breadcrumb' => 'Command path',
         'chord' => 'Shortcut :chord',
         'clear' => 'Clear search',
+        'show_actions' => 'Show actions (Tab)',
         'no_results' => 'No results',
         'one_result' => '1 result',
         'many_results' => ':count results',

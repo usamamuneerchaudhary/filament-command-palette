@@ -194,3 +194,172 @@ test('the old shared recents and pins are removed from the browser', function ()
 
     expect($result)->toBe(['shared' => [null, null], 'own' => true]);
 });
+
+test('a submenu that fails to load puts the search back as it was', function () {
+    $result = runPaletteScenario(<<<'JS'
+        console.error = () => {}
+        const palette = make()
+        palette.init()
+        const notices = []
+        palette.notify = (message, status) => notices.push(status)
+        palette.$wire.loadChildren = async () => { throw new Error('Forbidden') }
+        palette.query = 'us'
+        palette.selectedIndex = 2
+        await palette.enterSubmenu({ id: 'users', label: 'Users', drillable: true, resourceScope: 'abc' })
+        clearTimeout(palette.searchTimer)
+        return { query: palette.query, index: palette.selectedIndex, scope: palette.searchScope, depth: palette.stack.length, loading: palette.isLoading, notices }
+        JS);
+
+    expect($result)->toBe(['query' => 'us', 'index' => 2, 'scope' => null, 'depth' => 0, 'loading' => false, 'notices' => ['danger']]);
+});
+
+test('going back while a submenu loads ignores its late response', function () {
+    $result = runPaletteScenario(<<<'JS'
+        const palette = make()
+        palette.init()
+        await palette.open()
+        palette.$wire.loadChildren = async () => ({ commands: [{ id: 'first', type: 'link', url: '/1', label: 'First' }] })
+        await palette.enterSubmenu({ id: 'a', label: 'A' })
+        let respond
+        palette.$wire.loadChildren = () => new Promise((resolve) => { respond = resolve })
+        const pending = palette.enterSubmenu({ id: 'b', label: 'B' })
+        const duringLoad = palette.results.length
+        palette.requestClose()
+        const loading = palette.isLoading
+        respond({ commands: [{ id: 'late', type: 'link', url: '/2', label: 'Late' }] })
+        await pending
+        return { duringLoad, loading, crumbs: palette.breadcrumbs, results: palette.results.map((c) => c.id) }
+        JS);
+
+    expect($result)->toBe(['duringLoad' => 0, 'loading' => false, 'crumbs' => ['A'], 'results' => ['first']]);
+});
+
+test('a record search still running when a submenu opens does not fill it', function () {
+    $result = runPaletteScenario(<<<'JS'
+        const palette = make()
+        palette.init()
+        palette.config.debounce = 0
+        let respond
+        palette.$wire.searchRecords = () => new Promise((resolve) => { respond = resolve })
+        palette.$wire.loadChildren = async () => ({ commands: [] })
+        palette.query = 'ada'
+        palette.queueRecordSearch()
+        await new Promise((resolve) => setTimeout(resolve, 10))
+        await palette.enterSubmenu({ id: 'posts', label: 'Posts', resourceScope: 'abc' })
+        respond([{ id: 'record:1', type: 'link', url: '/r/1', label: 'Ada' }])
+        await new Promise((resolve) => setTimeout(resolve, 10))
+        return { records: palette.records.length, searching: palette.isSearchingRecords }
+        JS);
+
+    expect($result)->toBe(['records' => 0, 'searching' => false]);
+});
+
+test('going back highlights the row that was stepped into', function () {
+    $result = runPaletteScenario(<<<'JS'
+        const palette = make()
+        palette.init()
+        palette.$wire.loadChildren = async () => ({ commands: [] })
+        palette.query = 'us'
+        palette.selectedIndex = 3
+        await palette.enterSubmenu({ id: 'users', label: 'Users' })
+        const ticks = []
+        palette.$nextTick = (fn) => ticks.push(fn)
+        palette.popStack()
+        clearTimeout(palette.searchTimer)
+        // Alpine runs the query watcher, which resets the selection, before next-tick callbacks.
+        palette.selectedIndex = 0
+        while (ticks.length) ticks.shift()()
+        return { index: palette.selectedIndex }
+        JS);
+
+    expect($result)->toBe(['index' => 3]);
+});
+
+test('a quick action runs against the row it belongs to', function () {
+    $result = runPaletteScenario(<<<'JS'
+        const palette = make()
+        palette.init()
+        await palette.open()
+        const row = { id: 'record:1', type: 'command', kind: 'link', label: 'Ada', url: '/r/1', position: 0 }
+        await palette.runQuickAction({ id: 'archive', type: 'action', label: 'Archive' }, row, {})
+        await palette.runQuickAction({ id: 'suspend', type: 'filamentAction', label: 'Suspend' }, row, {})
+        return { open: palette.isOpen, calls: calls.map((call) => [call[0], call[1], call[5]]) }
+        JS);
+
+    expect($result)->toBe(['open' => false, 'calls' => [
+        ['runCommand', 'archive', 'record:1'],
+        ['mountPaletteAction', 'suspend', 'record:1'],
+    ]]);
+});
+
+test('shift tab goes back a level and never steps into a row', function () {
+    $result = runPaletteScenario(<<<'JS'
+        const palette = make()
+        palette.init()
+        const input = { focus() {} }
+        palette.$refs = { searchInput: input }
+        document.activeElement = input
+        let prevented = 0
+        const shiftTab = { shiftKey: true, preventDefault: () => { prevented++ } }
+        palette.$wire.loadChildren = async () => ({ commands: [{ id: 'child', type: 'link', url: '/c', label: 'Child', drillable: true }] })
+        palette.commands = [{ id: 'users', type: 'link', url: '/u', label: 'Users', drillable: true }]
+        palette.onTab(shiftTab)
+        const atRoot = palette.stack.length
+        await palette.enterSubmenu(palette.commands[0])
+        palette.onTab(shiftTab)
+        return { atRoot, afterBack: palette.stack.length, prevented }
+        JS);
+
+    expect($result)->toBe(['atRoot' => 0, 'afterBack' => 0, 'prevented' => 1]);
+});
+
+test('shortcut hints name the modifier of the platform', function () {
+    $result = runPaletteScenario(<<<'JS'
+        const palette = make()
+        const on = (platform) => {
+            Object.defineProperty(globalThis, 'navigator', { value: { platform }, configurable: true })
+            return palette.modKey('P')
+        }
+        return [on('MacIntel'), on('Win32'), on('Linux x86_64')]
+        JS);
+
+    expect($result)->toBe(['⌘P', 'Ctrl+P', 'Ctrl+P']);
+});
+
+test('commands at any depth inside a record are looked up under that record', function () {
+    $result = runPaletteScenario(<<<'JS'
+        const palette = make()
+        palette.init()
+        await palette.open()
+        const loads = []
+        palette.$wire.loadChildren = async (id, page, key, parentId) => { loads.push([id, parentId]); return { commands: [] } }
+        await palette.enterSubmenu({ id: 'resource:index:users', label: 'Users' })
+        await palette.enterSubmenu({ id: 'record:1', label: 'Ada' })
+        await palette.enterSubmenu({ id: 'assign', label: 'Assign role' })
+        await palette.run({ id: 'admin', type: 'action', label: 'Admin' })
+        return { loads, ran: [calls[0][1], calls[0][5]] }
+        JS);
+
+    expect($result)->toBe([
+        'loads' => [['resource:index:users', null], ['record:1', 'resource:index:users'], ['assign', 'record:1']],
+        'ran' => ['admin', 'record:1'],
+    ]);
+});
+
+test('tab stays inside the palette when the last button is hidden', function () {
+    $result = runPaletteScenario(<<<'JS'
+        const palette = make()
+        const focused = []
+        const element = (name, visible) => ({ name, tabIndex: 0, getClientRects: () => (visible ? [{}] : []), focus: () => focused.push(name) })
+        const input = element('input', true)
+        palette.$refs = { dialog: { querySelectorAll: () => [element('breadcrumb', false), input, element('clear', false)] } }
+        document.activeElement = input
+        let prevented = 0
+        const press = (shiftKey) => palette.trapFocus({ shiftKey, preventDefault: () => { prevented++ } })
+        press(false)
+        press(true)
+        return { focused, prevented }
+        JS);
+
+    expect($result)->toBe(['focused' => ['input', 'input'], 'prevented' => 2]);
+});

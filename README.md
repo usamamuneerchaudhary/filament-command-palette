@@ -30,7 +30,7 @@ Press `⌘K` and go anywhere in your panel — a page, a record, or an action �
 - **Keyboard and screen reader ready.** Full combobox semantics, focus trapping, focus restoration, and result announcements.
 - **Per panel.** Every option can differ between panels in the same application.
 - **Three layouts.** `standard`, `groups`, `preview`.
-- **Tiered drill-down.** Tab on a resource or a record to step inside it. View, edit, delete, and custom record actions without leaving the palette.
+- **Tiered drill-down.** Press Tab on a resource or a record, or click its chevron, to step inside it. View, edit, delete, and custom record actions without leaving the palette.
 - **Filament actions in the overlay.** `CommandItem::filamentAction()` runs a real Filament Action, with forms and confirmation, from any page.
 - **Pins.** `⌘P` pins a result to the top of the empty-state list.
 
@@ -198,11 +198,11 @@ CommandItem::make('Assign role')
 
 Enter opens a `children()` parent. Escape pops one level. Escape at the root still closes the palette.
 
-Resources and records use `drillDown()` instead: Enter still navigates, Tab steps inside. Backspace on an empty query pops one level.
+Resources and records use `drillDown()` instead: Enter or a click still navigates, Tab or a click on the chevron steps inside. Shift+Tab, or Backspace on an empty query, pops one level.
 
 ### Record actions
 
-Implement `HasPaletteRecordActions` on a resource to add commands when someone Tabs into a record:
+Implement `HasPaletteRecordActions` on a resource to add commands when someone steps into a record:
 
 ```php
 use Usamamuneerchaudhary\CommandPalette\Contracts\HasPaletteRecordActions;
@@ -219,6 +219,18 @@ class UserResource extends Resource implements HasPaletteRecordActions
     }
 }
 ```
+
+Add `quick()` to also show an action as a button on the record's row in search results, so it runs in one click:
+
+```php
+CommandItem::make('Impersonate')
+    ->quick()
+    ->action(fn () => impersonate($record))
+```
+
+Each row shows up to three, or one where the list is narrow. The rest stay inside the record, as do commands with `children()`. Quick actions go through the same visibility and authorization checks as every other command.
+
+`getPaletteRecordActions()` runs for every matching record while someone searches, so keep queries inside the closures.
 
 View and Edit are added when those pages exist and the policy allows them. Delete uses a confirmation modal on the palette itself.
 

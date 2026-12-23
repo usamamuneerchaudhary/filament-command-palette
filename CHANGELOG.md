@@ -3,6 +3,34 @@
 All notable changes to `filament-command-palette` will be documented in this file.
 
 
+## 2.8
+
+### Added
+
+- The chevron on a row is now a button: click or tap it to step inside and see the row's actions, the same as Tab. Clicking the rest of the row still opens it. ([#5](https://github.com/usamamuneerchaudhary/filament-command-palette/issues/5))
+- `CommandItem::quick()` shows a record action as a button on the record's row in search results, so it runs in one click. For commands from `getPaletteRecordActions()`, up to three per row.
+- Shift+Tab in the search input goes back one level.
+
+### Fixed
+
+- **Security:** commands hidden by the panel's `->authorize()` gate or by `visible()` were left out of the list, but a signed-in user could still run one on a record, or in a submenu, by sending its id. The same checks now apply when a command runs. Commands with their own `->authorize()` were not affected.
+- A record action that shared an id with a command on the current page ran the page's command instead. The record's own action now runs, and nothing runs if the record is gone.
+- A command with `children()` returned from `getPaletteRecordActions()` was listed inside the record but never opened.
+- With `cacheFor()` on and `cache.serializable_classes` set to `false`, browser events from cached commands carried an extra `__PHP_Incomplete_Class_Name` key.
+- Shift+Tab stepped inside the highlighted row, the same as Tab.
+- The footer's shortcut hints were cut off at the default width. They now wrap.
+- The footer and the `?` list showed `⌘` on Windows and Linux. They now show `Ctrl`.
+- Going back from a submenu after a search highlighted the first result instead of the row you had stepped into.
+- When a submenu failed to load, the search was cleared and record search stayed limited to that resource. The search is now put back as it was, and a notification says the command is not available.
+- Going back or closing the palette while a submenu was loading could show that submenu's commands in the wrong place.
+- A record search still running when you stepped inside a row could add its results to the submenu.
+- Tab could move focus to the page behind the palette when there were no results.
+
+### Changed
+
+- The `preview` template no longer shows a chevron on a highlighted row that has nothing inside it.
+- `getPaletteRecordActions()` now also runs for each matching record while searching, to find its quick actions.
+
 ## 2.7
 
 ### Fixed

@@ -222,6 +222,31 @@ test('the rendered palette exposes submenu and chord semantics', function () {
         ->assertSeeHtml('requestClose()')
         ->assertSeeHtml('fi-cp-chord');
 });
+test('every template gives rows a chevron button that steps inside', function () {
+    foreach (CommandPalette::TEMPLATES as $template) {
+        config()->set('command-palette.template', $template);
+
+        $html = Livewire::test(CommandPalette::class)
+            ->assertSeeHtml('title="'.e(__('command-palette::command-palette.a11y.show_actions')).'"')
+            ->html();
+
+        // A button nested in the row's link would open the record on a modified or middle click.
+        expect($html)->toMatch('#</a>(?:(?!<a\b).)*<button[^>]*class="fi-cp-drill"[^>]*enterSubmenu\(item\)#s');
+    }
+});
+
+test('a row shows no more quick actions than fit', function () {
+    $actions = array_map(fn (int $number): CommandItem => CommandItem::make("Action {$number}", "/{$number}"), range(1, 5));
+
+    config()->set('command-palette.search_providers', [
+        new FeatureSearchProvider([CommandItem::make('Invoice 1', '/invoices/1')->quickActions($actions)]),
+    ]);
+
+    $results = Livewire::test(CommandPalette::class)->instance()->searchRecords('invoice');
+
+    expect($results[0]['quickActions'])->toHaveCount(CommandItem::MAX_QUICK_ACTIONS);
+});
+
 class FeatureProvider implements CommandProvider
 {
     public function __construct(protected array $items) {}

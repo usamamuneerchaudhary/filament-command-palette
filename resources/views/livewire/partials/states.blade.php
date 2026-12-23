@@ -27,9 +27,10 @@
         @foreach ([
             'navigate' => '↑ ↓',
             'select' => '↵',
-            'new_tab' => '⌘ ↵',
+            'new_tab' => '⌘↵',
             'close' => 'esc',
             'drill' => 'tab',
+            'back' => '⇧ tab',
             'pin' => '⌘P',
             'forget' => '⇧⌫',
             'actions' => '>',
@@ -37,7 +38,7 @@
         ] as $key => $keys)
             <div class="fi-cp-help-row">
                 <dt class="fi-cp-help-label">{{ __("command-palette::command-palette.modes.help.{$key}") }}</dt>
-                <dd class="fi-cp-help-keys"><kbd class="fi-cp-kbd">{{ $keys }}</kbd></dd>
+                <dd class="fi-cp-help-keys"><kbd class="fi-cp-kbd" @if (str_starts_with($keys, '⌘')) x-text="modKey(@js(mb_substr($keys, 1)))" @endif>{{ $keys }}</kbd></dd>
             </div>
         @endforeach
     </dl>

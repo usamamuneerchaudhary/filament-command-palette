@@ -99,7 +99,10 @@ class CommandRegistry
             }
         }
 
-        return $this->finalize($commands, $settings)->take($limit)->values();
+        return $this->withAllowedQuickActions(
+            $this->finalize($commands, $settings)->take($limit)->values(),
+            $settings,
+        );
     }
 
     /**
@@ -116,38 +119,43 @@ class CommandRegistry
         ?string $parentId = null,
     ): ?CommandItem {
         $panel = $this->resolvePanel($panel);
+        $settings = PaletteSettings::for($panel);
+
+        // The parent comes first: a page command may share an id with a record's
+        // action, and the one under the parent is the one the user picked.
+        if (filled($parentId) && ! hash_equals($parentId, $id)) {
+            $parent = $this->find($parentId, $panel, $query, $context);
+
+            if ($parent instanceof CommandItem && $parent->isAuthorized() && $parent->isDrillable()) {
+                $found = $this->findInTree($id, collect([$parent]), settings: $settings, context: $context);
+
+                if ($found instanceof CommandItem) {
+                    return $found;
+                }
+            }
+
+            // Never fall back to another command when the record is gone or out of reach.
+            if (RecordReference::parse($parentId) !== null) {
+                return null;
+            }
+        }
+
         $roots = $this->all($panel);
 
         if ($context instanceof PaletteContext) {
             $roots = $roots->concat($this->contextCommands($panel, $context));
         }
 
-        $found = $this->findInTree($id, $roots);
+        $found = $this->findInTree($id, $roots, settings: $settings, context: $context);
 
         if ($found instanceof CommandItem) {
             return $found;
         }
 
-        if (filled($parentId) && ! hash_equals($parentId, $id)) {
-            $parent = $this->find($parentId, $panel, $query, $context);
-
-            if ($parent instanceof CommandItem && $parent->isAuthorized() && $parent->isDrillable()) {
-                $found = $this->findInTree($id, collect([$parent]));
-
-                if ($found instanceof CommandItem) {
-                    return $found;
-                }
-            }
-        }
-
         $recordItem = $this->recordCommand($id, $panel);
 
         if ($recordItem instanceof CommandItem) {
-            if (hash_equals($recordItem->getId(), $id)) {
-                return $recordItem;
-            }
-
-            $found = $this->findInTree($id, collect([$recordItem]));
+            $found = $this->findInTree($id, collect([$recordItem]), settings: $settings, context: $context);
 
             if ($found instanceof CommandItem) {
                 return $found;
@@ -155,7 +163,7 @@ class CommandRegistry
         }
 
         if (filled($query)) {
-            $found = $this->findInTree($id, $this->search($query, $panel));
+            $found = $this->findInTree($id, $this->search($query, $panel), settings: $settings, context: $context);
         }
 
         return $found instanceof CommandItem ? $found : null;
@@ -208,7 +216,10 @@ class CommandRegistry
             }
         }
 
-        return $this->finalize($commands, $settings)->take($limit)->values();
+        return $this->withAllowedQuickActions(
+            $this->finalize($commands, $settings)->take($limit)->values(),
+            $settings,
+        );
     }
 
     /**
@@ -286,11 +297,11 @@ class CommandRegistry
             return $this->buildPayload($panel);
         }
 
-        return Cache::remember(
+        return $this->payloadsAsObjects(Cache::remember(
             $this->cacheKey($panel),
             $ttl,
-            fn (): array => $this->buildPayload($panel),
-        );
+            fn (): array => $this->payloadsAsArrays($this->buildPayload($panel)),
+        ));
     }
 
     /**
@@ -319,11 +330,64 @@ class CommandRegistry
             return $build();
         }
 
-        return Cache::remember(
+        $payload = Cache::remember(
             $this->cacheKey($panel).':client',
             $ttl,
-            $build,
+            function () use ($build): array {
+                $payload = $build();
+                $payload['commands'] = $this->payloadsAsArrays($payload['commands'] ?? []);
+
+                return $payload;
+            },
         );
+        $payload['commands'] = $this->payloadsAsObjects($payload['commands']);
+
+        return $payload;
+    }
+
+    /**
+     * Swaps the objects in serialized commands for arrays before caching. Apps can
+     * set `cache.serializable_classes` to false, and then no object survives the cache.
+     *
+     * @param  array<int, mixed>  $commands
+     * @return array<int, mixed>
+     */
+    protected function payloadsAsArrays(array $commands): array
+    {
+        return $this->castPayloads($commands, fn (mixed $payload): array => (array) $payload);
+    }
+
+    /**
+     * Restores the objects after caching, so an empty payload reaches the browser as `{}`.
+     *
+     * @param  array<int, mixed>  $commands
+     * @return array<int, mixed>
+     */
+    protected function payloadsAsObjects(array $commands): array
+    {
+        return $this->castPayloads($commands, fn (mixed $payload): object => (object) $payload);
+    }
+
+    /**
+     * @param  array<int, mixed>  $commands
+     * @param  \Closure(mixed): (array<string, mixed>|object)  $cast
+     * @return array<int, mixed>
+     */
+    protected function castPayloads(array $commands, \Closure $cast): array
+    {
+        foreach ($commands as $index => $command) {
+            if (! is_array($command)) {
+                continue;
+            }
+
+            foreach (['eventPayload', 'mountActionArguments'] as $key) {
+                if (array_key_exists($key, $command)) {
+                    $commands[$index][$key] = $cast($command[$key]);
+                }
+            }
+        }
+
+        return $commands;
     }
 
     public function forget(?Panel $panel = null): void
@@ -376,13 +440,25 @@ class CommandRegistry
     }
 
     /**
+     * Finds a command by id, and only returns it when it and every parent above
+     * it would be listed for this user. A hidden command is never runnable.
+     *
      * @param  Collection<int, mixed>  $items
+     * @param  mixed  $record  the record bound to the parent, handed to checks that take one
      */
-    protected function findInTree(string $id, Collection $items, int $depth = 0): ?CommandItem
-    {
+    protected function findInTree(
+        string $id,
+        Collection $items,
+        int $depth = 0,
+        ?PaletteSettings $settings = null,
+        ?PaletteContext $context = null,
+        mixed $record = null,
+    ): ?CommandItem {
         if ($depth > CommandItem::MAX_SUBMENU_DEPTH) {
             return null;
         }
+
+        $settings ??= PaletteSettings::for();
 
         foreach ($items as $item) {
             if (! $item instanceof CommandItem) {
@@ -390,16 +466,23 @@ class CommandRegistry
             }
 
             if (hash_equals($item->getId(), $id)) {
-                return $item->submenuDepth($depth);
+                // childrenOf() falls back to the page's record for nested commands, so this has to match.
+                if ($this->isListed($item, $settings, $depth > 0 ? ($record ?? $context?->record()) : null)) {
+                    return $item->submenuDepth($depth);
+                }
+
+                continue;
             }
 
             if (! $item->isDrillable()) {
                 continue;
             }
 
-            $found = $this->findInTree($id, collect($item->resolveChildren()), $depth + 1);
+            $itemRecord = $item->getBoundRecord() ?? $record;
+            $found = $this->findInTree($id, collect($item->resolveChildren()), $depth + 1, $settings, $context, $itemRecord);
 
-            if ($found instanceof CommandItem) {
+            if ($found instanceof CommandItem
+                && $this->isListed($item, $settings, $depth > 0 ? ($itemRecord ?? $context?->record()) : null)) {
                 $found->bindRecord($found->getBoundRecord() ?? $item->getBoundRecord());
 
                 return $found;
@@ -407,6 +490,22 @@ class CommandRegistry
         }
 
         return null;
+    }
+
+    /**
+     * Whether the command passes its own checks and the panel gate, given the
+     * record it is listed with. The command's own bound record is left as it was.
+     */
+    protected function isListed(CommandItem $item, PaletteSettings $settings, mixed $record): bool
+    {
+        $boundRecord = $item->getBoundRecord();
+        $item->bindRecord($boundRecord ?? $record);
+
+        try {
+            return $this->finalize(collect([$item]), $settings)->isNotEmpty();
+        } finally {
+            $item->bindRecord($boundRecord);
+        }
     }
 
     protected function authSignature(Panel $panel): string
@@ -486,6 +585,21 @@ class CommandRegistry
             ->unique(fn (CommandItem $item): string => $item->getId())
             ->sortByDesc(fn (CommandItem $item): int => $item->priority)
             ->values();
+    }
+
+    /**
+     * Holds quick actions to the same visibility, authorization and panel gate as any other command.
+     *
+     * @param  Collection<int, CommandItem>  $commands
+     * @return Collection<int, CommandItem>
+     */
+    protected function withAllowedQuickActions(Collection $commands, PaletteSettings $settings): Collection
+    {
+        return $commands->each(fn (CommandItem $item): CommandItem => $item->quickActions(
+            $this->finalize(collect($item->getQuickActions()), $settings)
+                ->take(CommandItem::MAX_QUICK_ACTIONS)
+                ->all()
+        ));
     }
 
     /**
