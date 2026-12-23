@@ -837,11 +837,12 @@
 
                 /** Keeps Tab inside the dialog while it is open. */
                 trapFocus(event) {
-                    const focusable = this.$refs.dialog?.querySelectorAll(
-                        'a[href], button:not([disabled]), input, [tabindex]:not([tabindex="-1"])'
-                    )
+                    // Hidden elements cannot take focus, so they must not count as the first or last stop.
+                    const focusable = [...(this.$refs.dialog?.querySelectorAll(
+                        'a[href], button:not([disabled]), input, [tabindex]'
+                    ) ?? [])].filter((el) => el.tabIndex >= 0 && el.getClientRects().length)
 
-                    if (!focusable || !focusable.length) return
+                    if (!focusable.length) return
 
                     const first = focusable[0]
                     const last = focusable[focusable.length - 1]
