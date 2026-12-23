@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Usamamuneerchaudhary\CommandPalette\Tests\Fixtures;
 
+use Filament\Actions\Action;
 use Illuminate\Database\Eloquent\Model;
 use Usamamuneerchaudhary\CommandPalette\Contracts\HasPaletteCommands;
 use Usamamuneerchaudhary\CommandPalette\Contracts\HasPaletteRecordActions;
@@ -30,9 +31,19 @@ class QuickActionsResource extends SearchableUserResource implements HasPaletteC
         return [
             CommandItem::make('Archive')
                 ->id('archive')
+                ->quick()
                 ->action(function () use ($record): void {
                     static::$archived[] = $record->name;
                 }),
+            CommandItem::make('Suspend')
+                ->id('suspend')
+                ->quick()
+                ->filamentAction(fn (): Action => Action::make('suspend')->requiresConfirmation()->action(fn () => null)),
+            CommandItem::make('Export')->id('export')->action(fn () => null),
+            CommandItem::make('Purge')->id('purge')->quick()->authorize(false)->action(fn () => null),
+            CommandItem::make('Assign role')->id('assign')->quick()->children([
+                CommandItem::make('Admin')->action(fn () => null),
+            ]),
         ];
     }
 }

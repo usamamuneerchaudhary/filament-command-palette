@@ -28,6 +28,9 @@ class CommandItem implements Arrayable
 
     public const int MAX_SUBMENU_DEPTH = 8;
 
+    /** More than this leaves no room for the record's title. The rest stay in the submenu. */
+    public const int MAX_QUICK_ACTIONS = 3;
+
     public string $label;
 
     public ?string $url = null;
@@ -78,6 +81,11 @@ class CommandItem implements Arrayable
 
     /** @var array<int, array{label: string, url: string, openInNewTab: bool}> */
     protected array $resultActions = [];
+
+    protected bool $quick = false;
+
+    /** @var array<int, self> */
+    protected array $quickActions = [];
 
     protected ?string $mountAction = null;
 
@@ -264,6 +272,43 @@ class CommandItem implements Arrayable
         }
 
         return $this;
+    }
+
+    /**
+     * Also shows this command as a button on the record's row in search
+     * results. Applies to commands from `getPaletteRecordActions()`. Commands
+     * with their own submenu are only shown after stepping in.
+     */
+    public function quick(bool $condition = true): static
+    {
+        $this->quick = $condition;
+
+        return $this;
+    }
+
+    public function isQuick(): bool
+    {
+        return $this->quick;
+    }
+
+    /**
+     * The commands shown as buttons on this row.
+     *
+     * @param  array<int, self>  $actions
+     */
+    public function quickActions(array $actions): static
+    {
+        $this->quickActions = $actions;
+
+        return $this;
+    }
+
+    /**
+     * @return array<int, self>
+     */
+    public function getQuickActions(): array
+    {
+        return $this->quickActions;
     }
 
     /**
@@ -716,6 +761,7 @@ class CommandItem implements Arrayable
             'chord' => $this->chord,
             'htmlLabel' => $this->htmlLabel,
             'resultActions' => $this->resultActions,
+            'quickActions' => array_map(fn (self $action): array => $action->toArray(), $this->quickActions),
             'mountAction' => $this->mountAction,
             'mountActionArguments' => (object) $this->mountActionArguments,
             'requiresTableSelection' => $this->requiresTableSelection,

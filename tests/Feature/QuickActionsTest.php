@@ -8,6 +8,7 @@ use Filament\Facades\Filament;
 use Livewire\Livewire;
 use Usamamuneerchaudhary\CommandPalette\Exceptions\CommandNotAuthorized;
 use Usamamuneerchaudhary\CommandPalette\Livewire\CommandPalette;
+use Usamamuneerchaudhary\CommandPalette\Support\CommandItem;
 use Usamamuneerchaudhary\CommandPalette\Support\RecordReference;
 use Usamamuneerchaudhary\CommandPalette\Tests\Fixtures\PaletteUser;
 use Usamamuneerchaudhary\CommandPalette\Tests\Fixtures\QuickActionsResource;
@@ -25,7 +26,27 @@ beforeEach(function () {
     $this->adaId = RecordReference::id(QuickActionsResource::class, $this->ada->getKey());
 });
 
-test('a record action runs on its own record, not a same-named command on the open page', function () {
+test('record results carry the quick actions the user may run', function (?string $scope) {
+    $results = Livewire::test(CommandPalette::class)->instance()->searchRecords('Ada', $scope);
+    $ada = collect($results)->firstWhere('id', $this->adaId);
+
+    // Export is not quick, Purge is denied, and Assign role is a submenu, which a button cannot run.
+    expect(collect($ada['quickActions'])->pluck('label')->all())->toBe(['Archive', 'Suspend']);
+})->with([
+    'every resource' => [null],
+    'one resource' => [fn (): string => RecordReference::hash(QuickActionsResource::class)],
+]);
+
+test('the panel gate applies to quick actions', function () {
+    config()->set('command-palette.authorize', fn (CommandItem $item): bool => $item->label !== 'Archive');
+
+    $results = Livewire::test(CommandPalette::class)->instance()->searchRecords('Ada');
+    $ada = collect($results)->firstWhere('id', $this->adaId);
+
+    expect(collect($ada['quickActions'])->pluck('label')->all())->toBe(['Suspend']);
+});
+
+test('a quick action runs on its own record, not a same-named command on the open page', function () {
     Livewire::test(CommandPalette::class)
         ->instance()
         ->runCommand('archive', 'ada', QuickActionsResource::class, null, $this->adaId);
@@ -33,7 +54,7 @@ test('a record action runs on its own record, not a same-named command on the op
     expect(QuickActionsResource::$archived)->toBe(['Ada']);
 });
 
-test('a record action for a record that is gone runs nothing', function () {
+test('a quick action for a record that is gone runs nothing', function () {
     $this->ada->delete();
 
     expect(fn () => Livewire::test(CommandPalette::class)
@@ -43,3 +64,7 @@ test('a record action for a record that is gone runs nothing', function () {
 
     expect(QuickActionsResource::$archived)->toBe([]);
 });
+
+test('a denied quick action cannot be run by id', function () {
+    Livewire::test(CommandPalette::class)->instance()->runCommand('purge', 'ada', null, null, $this->adaId);
+})->throws(CommandNotAuthorized::class);

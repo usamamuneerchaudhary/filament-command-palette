@@ -99,7 +99,10 @@ class CommandRegistry
             }
         }
 
-        return $this->finalize($commands, $settings)->take($limit)->values();
+        return $this->withAllowedQuickActions(
+            $this->finalize($commands, $settings)->take($limit)->values(),
+            $settings,
+        );
     }
 
     /**
@@ -216,7 +219,10 @@ class CommandRegistry
             }
         }
 
-        return $this->finalize($commands, $settings)->take($limit)->values();
+        return $this->withAllowedQuickActions(
+            $this->finalize($commands, $settings)->take($limit)->values(),
+            $settings,
+        );
     }
 
     /**
@@ -494,6 +500,21 @@ class CommandRegistry
             ->unique(fn (CommandItem $item): string => $item->getId())
             ->sortByDesc(fn (CommandItem $item): int => $item->priority)
             ->values();
+    }
+
+    /**
+     * Holds quick actions to the same visibility, authorization and panel gate as any other command.
+     *
+     * @param  Collection<int, CommandItem>  $commands
+     * @return Collection<int, CommandItem>
+     */
+    protected function withAllowedQuickActions(Collection $commands, PaletteSettings $settings): Collection
+    {
+        return $commands->each(fn (CommandItem $item): CommandItem => $item->quickActions(
+            $this->finalize(collect($item->getQuickActions()), $settings)
+                ->take(CommandItem::MAX_QUICK_ACTIONS)
+                ->all()
+        ));
     }
 
     /**
