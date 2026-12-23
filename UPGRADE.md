@@ -1,3 +1,11 @@
+# Upgrading from 2.7 to 2.8
+
+No code changes are needed. The stylesheet changed, so run `php artisan filament:assets` if your deploy does not already run `filament:upgrade`.
+
+If a resource implements `HasPaletteRecordActions`, its `getPaletteRecordActions()` now runs for each matching record while searching, not only after stepping in. Move any queries in the method body into the command closures.
+
+If you published the views, re-publish `results-list.blade.php`, `footer.blade.php`, `states.blade.php` and `script.blade.php` together. The first three rely on the new script.
+
 # Upgrading from 2.6 to 2.7
 
 No code changes are needed. If you published the views, re-publish `script.blade.php` so the old shared recents and pins are removed from your users' browsers.
