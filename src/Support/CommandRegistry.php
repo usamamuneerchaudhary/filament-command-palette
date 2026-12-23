@@ -119,6 +119,7 @@ class CommandRegistry
         ?string $parentId = null,
     ): ?CommandItem {
         $panel = $this->resolvePanel($panel);
+        $settings = PaletteSettings::for($panel);
 
         // The parent comes first: a page command may share an id with a record's
         // action, and the one under the parent is the one the user picked.
@@ -126,7 +127,7 @@ class CommandRegistry
             $parent = $this->find($parentId, $panel, $query, $context);
 
             if ($parent instanceof CommandItem && $parent->isAuthorized() && $parent->isDrillable()) {
-                $found = $this->findInTree($id, collect([$parent]));
+                $found = $this->findInTree($id, collect([$parent]), settings: $settings, context: $context);
 
                 if ($found instanceof CommandItem) {
                     return $found;
@@ -145,7 +146,7 @@ class CommandRegistry
             $roots = $roots->concat($this->contextCommands($panel, $context));
         }
 
-        $found = $this->findInTree($id, $roots);
+        $found = $this->findInTree($id, $roots, settings: $settings, context: $context);
 
         if ($found instanceof CommandItem) {
             return $found;
@@ -154,11 +155,7 @@ class CommandRegistry
         $recordItem = $this->recordCommand($id, $panel);
 
         if ($recordItem instanceof CommandItem) {
-            if (hash_equals($recordItem->getId(), $id)) {
-                return $recordItem;
-            }
-
-            $found = $this->findInTree($id, collect([$recordItem]));
+            $found = $this->findInTree($id, collect([$recordItem]), settings: $settings, context: $context);
 
             if ($found instanceof CommandItem) {
                 return $found;
@@ -166,7 +163,7 @@ class CommandRegistry
         }
 
         if (filled($query)) {
-            $found = $this->findInTree($id, $this->search($query, $panel));
+            $found = $this->findInTree($id, $this->search($query, $panel), settings: $settings, context: $context);
         }
 
         return $found instanceof CommandItem ? $found : null;
@@ -390,13 +387,25 @@ class CommandRegistry
     }
 
     /**
+     * Finds a command by id, and only returns it when it and every parent above
+     * it would be listed for this user. A hidden command is never runnable.
+     *
      * @param  Collection<int, mixed>  $items
+     * @param  mixed  $record  the record bound to the parent, handed to checks that take one
      */
-    protected function findInTree(string $id, Collection $items, int $depth = 0): ?CommandItem
-    {
+    protected function findInTree(
+        string $id,
+        Collection $items,
+        int $depth = 0,
+        ?PaletteSettings $settings = null,
+        ?PaletteContext $context = null,
+        mixed $record = null,
+    ): ?CommandItem {
         if ($depth > CommandItem::MAX_SUBMENU_DEPTH) {
             return null;
         }
+
+        $settings ??= PaletteSettings::for();
 
         foreach ($items as $item) {
             if (! $item instanceof CommandItem) {
@@ -404,16 +413,23 @@ class CommandRegistry
             }
 
             if (hash_equals($item->getId(), $id)) {
-                return $item->submenuDepth($depth);
+                // childrenOf() falls back to the page's record for nested commands, so this has to match.
+                if ($this->isListed($item, $settings, $depth > 0 ? ($record ?? $context?->record()) : null)) {
+                    return $item->submenuDepth($depth);
+                }
+
+                continue;
             }
 
             if (! $item->isDrillable()) {
                 continue;
             }
 
-            $found = $this->findInTree($id, collect($item->resolveChildren()), $depth + 1);
+            $itemRecord = $item->getBoundRecord() ?? $record;
+            $found = $this->findInTree($id, collect($item->resolveChildren()), $depth + 1, $settings, $context, $itemRecord);
 
-            if ($found instanceof CommandItem) {
+            if ($found instanceof CommandItem
+                && $this->isListed($item, $settings, $depth > 0 ? ($itemRecord ?? $context?->record()) : null)) {
                 $found->bindRecord($found->getBoundRecord() ?? $item->getBoundRecord());
 
                 return $found;
@@ -421,6 +437,22 @@ class CommandRegistry
         }
 
         return null;
+    }
+
+    /**
+     * Whether the command passes its own checks and the panel gate, given the
+     * record it is listed with. The command's own bound record is left as it was.
+     */
+    protected function isListed(CommandItem $item, PaletteSettings $settings, mixed $record): bool
+    {
+        $boundRecord = $item->getBoundRecord();
+        $item->bindRecord($boundRecord ?? $record);
+
+        try {
+            return $this->finalize(collect([$item]), $settings)->isNotEmpty();
+        } finally {
+            $item->bindRecord($boundRecord);
+        }
     }
 
     protected function authSignature(Panel $panel): string

@@ -68,3 +68,28 @@ test('a quick action for a record that is gone runs nothing', function () {
 test('a denied quick action cannot be run by id', function () {
     Livewire::test(CommandPalette::class)->instance()->runCommand('purge', 'ada', null, null, $this->adaId);
 })->throws(CommandNotAuthorized::class);
+
+test('a hidden record action cannot be run by id', function () {
+    expect(fn () => Livewire::test(CommandPalette::class)->instance()->runCommand('hidden', null, null, null, $this->adaId))
+        ->toThrow(CommandNotAuthorized::class);
+
+    expect(QuickActionsResource::$archived)->toBe([]);
+});
+
+test('the panel gate stops a command from running, not just from being listed', function (string $denied) {
+    config()->set('command-palette.authorize', fn (CommandItem $item): bool => $item->label !== $denied);
+
+    expect(fn () => Livewire::test(CommandPalette::class)->instance()->runCommand('archive', null, null, null, $this->adaId))
+        ->toThrow(CommandNotAuthorized::class);
+
+    expect(QuickActionsResource::$archived)->toBe([]);
+})->with([
+    'the action is denied' => ['Archive'],
+    'its record is denied' => ['Ada'],
+]);
+
+test('the panel gate stops a denied record from being opened', function () {
+    config()->set('command-palette.authorize', fn (CommandItem $item): bool => $item->label !== 'Ada');
+
+    Livewire::test(CommandPalette::class)->instance()->loadChildren($this->adaId);
+})->throws(CommandNotAuthorized::class);

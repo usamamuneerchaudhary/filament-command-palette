@@ -41,6 +41,9 @@ class QuickActionsResource extends SearchableUserResource implements HasPaletteC
                 ->filamentAction(fn (): Action => Action::make('suspend')->requiresConfirmation()->action(fn () => null)),
             CommandItem::make('Export')->id('export')->action(fn () => null),
             CommandItem::make('Purge')->id('purge')->quick()->authorize(false)->action(fn () => null),
+            CommandItem::make('Hidden')->id('hidden')->visible(false)->action(function (): void {
+                static::$archived[] = 'hidden';
+            }),
             CommandItem::make('Assign role')->id('assign')->quick()->children([
                 CommandItem::make('Admin')->action(fn () => null),
             ]),

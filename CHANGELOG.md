@@ -13,6 +13,7 @@ All notable changes to `filament-command-palette` will be documented in this fil
 
 ### Fixed
 
+- **Security:** commands hidden by the panel's `->authorize()` gate or by `visible()` were left out of the list, but a signed-in user could still run one on a record, or in a submenu, by sending its id. The same checks now apply when a command runs. Commands with their own `->authorize()` were not affected.
 - A record action that shared an id with a command on the current page ran the page's command instead. The record's own action now runs, and nothing runs if the record is gone.
 - Shift+Tab stepped inside the highlighted row, the same as Tab.
 - The footer's shortcut hints were cut off at the default width. They now wrap.
