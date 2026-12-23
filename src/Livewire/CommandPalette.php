@@ -119,16 +119,21 @@ class CommandPalette extends Component implements HasActions, HasSchemas
     }
 
     /**
-     * Loads submenu commands after the parent id is authorized.
+     * Loads submenu commands after the submenu's id is authorized. `$parentId`
+     * is the record the submenu is inside, when there is one.
      *
      * @return array<string, mixed>
      */
     #[Renderless]
-    public function loadChildren(string $id, ?string $pageClass = null, mixed $recordKey = null): array
-    {
+    public function loadChildren(
+        string $id,
+        ?string $pageClass = null,
+        mixed $recordKey = null,
+        ?string $parentId = null,
+    ): array {
         $panel = $this->requirePanel();
         $context = PaletteContext::resolve($panel, $pageClass, $recordKey);
-        $parent = $this->registry()->find($id, $panel, null, $context);
+        $parent = $this->registry()->find($id, $panel, null, $context, $parentId);
 
         if (! $parent instanceof CommandItem || ! $parent->isDrillable() || ! $parent->isAuthorized()) {
             throw CommandNotAuthorized::make($id);

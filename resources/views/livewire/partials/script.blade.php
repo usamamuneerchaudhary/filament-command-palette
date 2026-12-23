@@ -186,8 +186,19 @@
                     return {
                         pageClass: this.pageClass,
                         recordKey: this.recordKey,
-                        parentId: this.stack.length ? (this.stack[this.stack.length - 1].parentId ?? null) : null,
+                        parentId: this.lookupParentId(),
                     }
+                },
+
+                /**
+                 * The id the server looks a command up under: the record it is inside, at
+                 * any depth, or else the submenu that is open. Record commands only exist
+                 * under their record, so the submenu's own id is not enough there.
+                 */
+                lookupParentId() {
+                    const ids = this.stack.map((frame) => frame.parentId)
+
+                    return ids.findLast((id) => String(id).startsWith('record:')) ?? ids.at(-1) ?? null
                 },
 
                 discoverContext() {
@@ -250,6 +261,10 @@
 
                 async enterSubmenu(command) {
                     this.cancelSubmenuLoad()
+
+                    // Read before the push, which would make this command its own parent.
+                    const context = this.contextPayload()
+
                     this.stack.push({
                         query: this.query,
                         mode: this.mode,
@@ -273,8 +288,12 @@
                     const token = ++this.submenuToken
 
                     try {
-                        const context = this.contextPayload()
-                        const response = await this.$wire.loadChildren(command.id, context.pageClass, context.recordKey)
+                        const response = await this.$wire.loadChildren(
+                            command.id,
+                            context.pageClass,
+                            context.recordKey,
+                            context.parentId,
+                        )
                         // Someone went back or closed the palette while this was loading.
                         if (token !== this.submenuToken) return
 

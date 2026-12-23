@@ -325,3 +325,23 @@ test('shortcut hints name the modifier of the platform', function () {
 
     expect($result)->toBe(['⌘P', 'Ctrl+P', 'Ctrl+P']);
 });
+
+test('commands at any depth inside a record are looked up under that record', function () {
+    $result = runPaletteScenario(<<<'JS'
+        const palette = make()
+        palette.init()
+        await palette.open()
+        const loads = []
+        palette.$wire.loadChildren = async (id, page, key, parentId) => { loads.push([id, parentId]); return { commands: [] } }
+        await palette.enterSubmenu({ id: 'resource:index:users', label: 'Users' })
+        await palette.enterSubmenu({ id: 'record:1', label: 'Ada' })
+        await palette.enterSubmenu({ id: 'assign', label: 'Assign role' })
+        await palette.run({ id: 'admin', type: 'action', label: 'Admin' })
+        return { loads, ran: [calls[0][1], calls[0][5]] }
+        JS);
+
+    expect($result)->toBe([
+        'loads' => [['resource:index:users', null], ['record:1', 'resource:index:users'], ['assign', 'record:1']],
+        'ran' => ['admin', 'record:1'],
+    ]);
+});

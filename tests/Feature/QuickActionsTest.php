@@ -23,7 +23,7 @@ beforeEach(function () {
 
     $this->actingAsPaletteUser();
     Filament::getPanel('admin')->resources([QuickActionsResource::class]);
-    QuickActionsResource::$archived = [];
+    QuickActionsResource::$log = [];
 
     $this->ada = PaletteUser::query()->create(['name' => 'Ada', 'email' => 'ada@example.com']);
     $this->adaId = RecordReference::id(QuickActionsResource::class, $this->ada->getKey());
@@ -54,7 +54,7 @@ test('a quick action runs on its own record, not a same-named command on the ope
         ->instance()
         ->runCommand('archive', 'ada', QuickActionsResource::class, null, $this->adaId);
 
-    expect(QuickActionsResource::$archived)->toBe(['Ada']);
+    expect(QuickActionsResource::$log)->toBe(['Ada']);
 });
 
 test('a quick action for a record that is gone runs nothing', function () {
@@ -65,7 +65,7 @@ test('a quick action for a record that is gone runs nothing', function () {
         ->runCommand('archive', 'ada', QuickActionsResource::class, null, $this->adaId))
         ->toThrow(CommandNotAuthorized::class);
 
-    expect(QuickActionsResource::$archived)->toBe([]);
+    expect(QuickActionsResource::$log)->toBe([]);
 });
 
 test('a denied quick action cannot be run by id', function () {
@@ -76,7 +76,7 @@ test('a hidden record action cannot be run by id', function () {
     expect(fn () => Livewire::test(CommandPalette::class)->instance()->runCommand('hidden', null, null, null, $this->adaId))
         ->toThrow(CommandNotAuthorized::class);
 
-    expect(QuickActionsResource::$archived)->toBe([]);
+    expect(QuickActionsResource::$log)->toBe([]);
 });
 
 test('the panel gate stops a command from running, not just from being listed', function (string $denied) {
@@ -85,7 +85,7 @@ test('the panel gate stops a command from running, not just from being listed', 
     expect(fn () => Livewire::test(CommandPalette::class)->instance()->runCommand('archive', null, null, null, $this->adaId))
         ->toThrow(CommandNotAuthorized::class);
 
-    expect(QuickActionsResource::$archived)->toBe([]);
+    expect(QuickActionsResource::$log)->toBe([]);
 })->with([
     'the action is denied' => ['Archive'],
     'its record is denied' => ['Ada'],
@@ -108,4 +108,14 @@ test('record actions that fail part way do not take record search down', functio
         ->and($failing['quickActions'])->toBe([]);
 
     Exceptions::assertReported(RuntimeException::class);
+});
+
+test('a submenu inside a record opens and its commands run on that record', function () {
+    $instance = Livewire::test(CommandPalette::class)->instance();
+
+    $children = $instance->loadChildren('assign', null, null, $this->adaId);
+    $instance->runCommand($children['commands'][0]['id'], null, null, null, $this->adaId);
+
+    expect(array_column($children['commands'], 'label'))->toBe(['Admin'])
+        ->and(QuickActionsResource::$log)->toBe(['Ada is admin']);
 });
