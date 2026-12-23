@@ -274,3 +274,24 @@ test('going back highlights the row that was stepped into', function () {
 
     expect($result)->toBe(['index' => 3]);
 });
+
+test('shift tab goes back a level and never steps into a row', function () {
+    $result = runPaletteScenario(<<<'JS'
+        const palette = make()
+        palette.init()
+        const input = { focus() {} }
+        palette.$refs = { searchInput: input }
+        document.activeElement = input
+        let prevented = 0
+        const shiftTab = { shiftKey: true, preventDefault: () => { prevented++ } }
+        palette.$wire.loadChildren = async () => ({ commands: [{ id: 'child', type: 'link', url: '/c', label: 'Child', drillable: true }] })
+        palette.commands = [{ id: 'users', type: 'link', url: '/u', label: 'Users', drillable: true }]
+        palette.onTab(shiftTab)
+        const atRoot = palette.stack.length
+        await palette.enterSubmenu(palette.commands[0])
+        palette.onTab(shiftTab)
+        return { atRoot, afterBack: palette.stack.length, prevented }
+        JS);
+
+    expect($result)->toBe(['atRoot' => 0, 'afterBack' => 0, 'prevented' => 1]);
+});

@@ -30,6 +30,7 @@
             'new_tab' => '⌘ ↵',
             'close' => 'esc',
             'drill' => 'tab',
+            'back' => '⇧ tab',
             'pin' => '⌘P',
             'forget' => '⇧⌫',
             'actions' => '>',

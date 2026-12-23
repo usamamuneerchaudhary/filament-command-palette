@@ -1010,10 +1010,18 @@
                     return Boolean(command && (command.drillable || command.hasChildren || command.type === 'submenu'))
                 },
 
+                /** From the search input, Tab steps inside the highlighted row and Shift+Tab goes back. */
                 onTab(event) {
                     const command = this.selected
+                    const inSearch = document.activeElement === this.$refs.searchInput
 
-                    if (this.canDrill(command) && document.activeElement === this.$refs.searchInput) {
+                    if (inSearch && event.shiftKey && this.stack.length) {
+                        event.preventDefault()
+                        this.popStack()
+                        return
+                    }
+
+                    if (inSearch && !event.shiftKey && this.canDrill(command)) {
                         event.preventDefault()
                         this.enterSubmenu(command)
                         return
