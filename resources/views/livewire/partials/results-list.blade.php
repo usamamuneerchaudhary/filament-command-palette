@@ -53,11 +53,22 @@
             <div
                 class="fi-cp-row-actions"
                 aria-hidden="true"
-                x-show="canDrill(item)"
+                x-show="canDrill(item) || item.quickActions?.length"
                 x-on:mouseenter="selectedIndex = item.position"
                 x-on:mousedown.prevent
                 x-on:click.self="handleClick(item, $event)"
             >
+                <template x-for="action in visibleCommands(item.quickActions ?? [])" :key="action.id">
+                    <button
+                        type="button"
+                        tabindex="-1"
+                        class="fi-cp-quick"
+                        x-text="action.label"
+                        :title="action.label"
+                        x-on:click="runQuickAction(action, item, $event)"
+                    ></button>
+                </template>
+
                 <button
                     type="button"
                     tabindex="-1"

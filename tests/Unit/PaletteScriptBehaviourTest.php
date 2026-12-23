@@ -275,6 +275,23 @@ test('going back highlights the row that was stepped into', function () {
     expect($result)->toBe(['index' => 3]);
 });
 
+test('a quick action runs against the row it belongs to', function () {
+    $result = runPaletteScenario(<<<'JS'
+        const palette = make()
+        palette.init()
+        await palette.open()
+        const row = { id: 'record:1', type: 'command', kind: 'link', label: 'Ada', url: '/r/1', position: 0 }
+        await palette.runQuickAction({ id: 'archive', type: 'action', label: 'Archive' }, row, {})
+        await palette.runQuickAction({ id: 'suspend', type: 'filamentAction', label: 'Suspend' }, row, {})
+        return { open: palette.isOpen, calls: calls.map((call) => [call[0], call[1], call[5]]) }
+        JS);
+
+    expect($result)->toBe(['open' => false, 'calls' => [
+        ['runCommand', 'archive', 'record:1'],
+        ['mountPaletteAction', 'suspend', 'record:1'],
+    ]]);
+});
+
 test('shift tab goes back a level and never steps into a row', function () {
     $result = runPaletteScenario(<<<'JS'
         const palette = make()

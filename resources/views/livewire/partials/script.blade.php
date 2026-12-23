@@ -871,7 +871,12 @@
                     this.run(command, event?.metaKey || event?.ctrlKey)
                 },
 
-                async run(command, newTab = false) {
+                /** Runs a button on a record's row. The server looks the command up under that record. */
+                runQuickAction(action, item, event) {
+                    return this.run(action, event.metaKey || event.ctrlKey, item.id)
+                },
+
+                async run(command, newTab = false, parentId = null) {
                     if (!command) return
 
                     if (command.hasChildren || command.type === 'submenu') {
@@ -906,6 +911,7 @@
 
                     // Read before close(), which clears the query and the drill-down stack.
                     const context = this.contextPayload()
+                    if (parentId) context.parentId = parentId
                     const term = this.term
 
                     if (command.type === 'filamentAction') {
