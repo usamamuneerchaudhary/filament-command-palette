@@ -116,18 +116,9 @@ class CommandRegistry
         ?string $parentId = null,
     ): ?CommandItem {
         $panel = $this->resolvePanel($panel);
-        $roots = $this->all($panel);
 
-        if ($context instanceof PaletteContext) {
-            $roots = $roots->concat($this->contextCommands($panel, $context));
-        }
-
-        $found = $this->findInTree($id, $roots);
-
-        if ($found instanceof CommandItem) {
-            return $found;
-        }
-
+        // The parent comes first: a page command may share an id with a record's
+        // action, and the one under the parent is the one the user picked.
         if (filled($parentId) && ! hash_equals($parentId, $id)) {
             $parent = $this->find($parentId, $panel, $query, $context);
 
@@ -138,6 +129,23 @@ class CommandRegistry
                     return $found;
                 }
             }
+
+            // Never fall back to another command when the record is gone or out of reach.
+            if (RecordReference::parse($parentId) !== null) {
+                return null;
+            }
+        }
+
+        $roots = $this->all($panel);
+
+        if ($context instanceof PaletteContext) {
+            $roots = $roots->concat($this->contextCommands($panel, $context));
+        }
+
+        $found = $this->findInTree($id, $roots);
+
+        if ($found instanceof CommandItem) {
+            return $found;
         }
 
         $recordItem = $this->recordCommand($id, $panel);
