@@ -803,9 +803,10 @@ button.fi-cp-trigger {
 
 .fi-cp-footer-hints {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     flex: 1 1 auto;
-    gap: 0.875rem;
+    gap: 0.25rem 0.875rem;
     min-width: 0;
 }
 
