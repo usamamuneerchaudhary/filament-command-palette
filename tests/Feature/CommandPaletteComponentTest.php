@@ -235,6 +235,18 @@ test('every template gives rows a chevron button that steps inside', function ()
     }
 });
 
+test('a row shows no more quick actions than fit', function () {
+    $actions = array_map(fn (int $number): CommandItem => CommandItem::make("Action {$number}", "/{$number}"), range(1, 5));
+
+    config()->set('command-palette.search_providers', [
+        new FeatureSearchProvider([CommandItem::make('Invoice 1', '/invoices/1')->quickActions($actions)]),
+    ]);
+
+    $results = Livewire::test(CommandPalette::class)->instance()->searchRecords('invoice');
+
+    expect($results[0]['quickActions'])->toHaveCount(CommandItem::MAX_QUICK_ACTIONS);
+});
+
 class FeatureProvider implements CommandProvider
 {
     public function __construct(protected array $items) {}

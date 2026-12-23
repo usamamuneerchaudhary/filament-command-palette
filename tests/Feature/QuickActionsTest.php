@@ -119,3 +119,15 @@ test('a submenu inside a record opens and its commands run on that record', func
     expect(array_column($children['commands'], 'label'))->toBe(['Admin'])
         ->and(QuickActionsResource::$log)->toBe(['Ada is admin']);
 });
+
+test('a quick action that asks first runs on its record only after confirming', function () {
+    $component = Livewire::test(CommandPalette::class)
+        ->call('mountPaletteAction', 'suspend', 'ada', null, null, $this->adaId)
+        ->assertActionMounted(CommandPalette::PALETTE_ACTION);
+
+    expect(QuickActionsResource::$log)->toBe([]);
+
+    $component->callMountedAction();
+
+    expect(QuickActionsResource::$log)->toBe(['Ada suspended']);
+});

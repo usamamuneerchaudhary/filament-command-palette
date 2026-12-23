@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Usamamuneerchaudhary\CommandPalette\Tests\Fixtures;
 
-use Filament\Actions\Action;
 use Illuminate\Database\Eloquent\Model;
 use Usamamuneerchaudhary\CommandPalette\Contracts\HasPaletteCommands;
 use Usamamuneerchaudhary\CommandPalette\Contracts\HasPaletteRecordActions;
@@ -38,7 +37,10 @@ class QuickActionsResource extends SearchableUserResource implements HasPaletteC
             CommandItem::make('Suspend')
                 ->id('suspend')
                 ->quick()
-                ->filamentAction(fn (): Action => Action::make('suspend')->requiresConfirmation()->action(fn () => null)),
+                ->requiresConfirmation()
+                ->action(function () use ($record): void {
+                    static::$log[] = "{$record->name} suspended";
+                }),
             CommandItem::make('Export')->id('export')->action(fn () => null),
             CommandItem::make('Purge')->id('purge')->quick()->authorize(false)->action(fn () => null),
             CommandItem::make('Hidden')->id('hidden')->visible(false)->action(function (): void {

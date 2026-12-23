@@ -345,3 +345,21 @@ test('commands at any depth inside a record are looked up under that record', fu
         'ran' => ['admin', 'record:1'],
     ]);
 });
+
+test('tab stays inside the palette when the last button is hidden', function () {
+    $result = runPaletteScenario(<<<'JS'
+        const palette = make()
+        const focused = []
+        const element = (name, visible) => ({ name, tabIndex: 0, getClientRects: () => (visible ? [{}] : []), focus: () => focused.push(name) })
+        const input = element('input', true)
+        palette.$refs = { dialog: { querySelectorAll: () => [element('breadcrumb', false), input, element('clear', false)] } }
+        document.activeElement = input
+        let prevented = 0
+        const press = (shiftKey) => palette.trapFocus({ shiftKey, preventDefault: () => { prevented++ } })
+        press(false)
+        press(true)
+        return { focused, prevented }
+        JS);
+
+    expect($result)->toBe(['focused' => ['input', 'input'], 'prevented' => 2]);
+});
