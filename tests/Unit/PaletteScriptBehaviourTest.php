@@ -194,3 +194,23 @@ test('the old shared recents and pins are removed from the browser', function ()
 
     expect($result)->toBe(['shared' => [null, null], 'own' => true]);
 });
+
+test('a record search still running when a submenu opens does not fill it', function () {
+    $result = runPaletteScenario(<<<'JS'
+        const palette = make()
+        palette.init()
+        palette.config.debounce = 0
+        let respond
+        palette.$wire.searchRecords = () => new Promise((resolve) => { respond = resolve })
+        palette.$wire.loadChildren = async () => ({ commands: [] })
+        palette.query = 'ada'
+        palette.queueRecordSearch()
+        await new Promise((resolve) => setTimeout(resolve, 10))
+        await palette.enterSubmenu({ id: 'posts', label: 'Posts', resourceScope: 'abc' })
+        respond([{ id: 'record:1', type: 'link', url: '/r/1', label: 'Ada' }])
+        await new Promise((resolve) => setTimeout(resolve, 10))
+        return { records: palette.records.length, searching: palette.isSearchingRecords }
+        JS);
+
+    expect($result)->toBe(['records' => 0, 'searching' => false]);
+});

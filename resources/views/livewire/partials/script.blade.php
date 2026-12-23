@@ -323,6 +323,11 @@
                 },
 
                 queueRecordSearch() {
+                    // Whatever was searching before no longer matches the query or scope.
+                    clearTimeout(this.searchTimer)
+                    this.isSearchingRecords = false
+                    const token = ++this.searchToken
+
                     if (!this.config.recordSearch || this.mode === 'actions' || this.mode === 'help') {
                         this.records = []
                         return
@@ -333,18 +338,14 @@
                         return
                     }
 
-                    clearTimeout(this.searchTimer)
-
                     const term = this.term
 
                     if (term.length < this.config.minCharacters) {
                         this.records = []
-                        this.isSearchingRecords = false
                         return
                     }
 
                     this.isSearchingRecords = true
-                    const token = ++this.searchToken
 
                     this.searchTimer = setTimeout(async () => {
                         try {
