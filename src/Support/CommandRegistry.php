@@ -58,7 +58,26 @@ class CommandRegistry
             }
         }
 
-        return $this->finalize($commands, $settings);
+        return $this->withoutRepeatedPages($this->finalize($commands, $settings));
+    }
+
+    /**
+     * Pages in the navigation are listed by the navigation provider and again
+     * by the page provider. Keeps the navigation's entry, which has the group
+     * the user knows it by.
+     *
+     * @param  Collection<int, CommandItem>  $commands
+     * @return Collection<int, CommandItem>
+     */
+    protected function withoutRepeatedPages(Collection $commands): Collection
+    {
+        $isPage = fn (CommandItem $item): bool => str_starts_with($item->getId(), 'page:');
+        $key = fn (CommandItem $item): string => $item->label.'|'.$item->url;
+        $listed = $commands->reject($isPage)->map($key)->flip();
+
+        return $commands
+            ->reject(fn (CommandItem $item): bool => $isPage($item) && $listed->has($key($item)))
+            ->values();
     }
 
     /**
