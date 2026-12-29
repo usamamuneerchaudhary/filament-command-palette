@@ -4,6 +4,7 @@
 @endphp
 
 <div
+    wire:ignore
     class="fi-cp-root fi-cp-root--{{ $variant }}"
     x-data="filamentCommandPalette(@js($paletteConfig))"
     x-mousetrap.global.{{ $mousetrapBindings }}="open()"
