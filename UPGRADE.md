@@ -1,3 +1,13 @@
+# Upgrading from 2.8 to 2.9
+
+This release fixes security issues, so please upgrade. Most apps need no code changes. Check these:
+
+- **Published views.** Re-publish `overlay-open.blade.php`, `search-functions.blade.php` and `script.blade.php` together.
+- **Current page commands start to appear.** On panels with a topbar or sidebar they were never shown before. Check that yours have the `->authorize()` they need.
+- **Custom pages with a record.** Their commands need `canView()` or `canEdit()` on the record.
+- **Users without `FilamentUser`.** The palette is now closed to them outside local, like the panel itself. Panels that replace Filament's `Authenticate` middleware are not affected.
+- **Resources that override `getGlobalSearchResults()`.** The palette now shows what the method returns.
+
 # Upgrading from 2.7 to 2.8
 
 No code changes are needed, and there are no assets to publish.

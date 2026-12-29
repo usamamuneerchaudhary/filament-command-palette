@@ -180,11 +180,14 @@ class EditInvoice extends EditRecord implements HasPaletteCommands
     {
         return [
             CommandItem::make('Regenerate PDF')
-                ->action(fn (CommandItem $command, Invoice $record) => $record->regeneratePdf()),
+                ->action(fn (CommandItem $command, Invoice $record) => $record->regeneratePdf())
+                ->authorize(fn (CommandItem $command, Invoice $record) => auth()->user()->can('update', $record)),
         ];
     }
 }
 ```
+
+These commands are only listed and run when the user could open the page: the page and resource must pass `canAccess()`, an edit page needs `canEdit()` on the record, a view page `canView()`, a create page `canCreate()`, and any other page with a record either `canView()` or `canEdit()`. Checks you make in a page's `mount()` are not repeated, so use `authorize()` for anything stricter.
 
 ### Nested commands
 
@@ -254,6 +257,8 @@ CommandItem::make('Invite user')
 ```php
 CommandItem::make('Create user')->mountAction('create')
 ```
+
+The palette calls `mountAction()` on the page. If the page has a method with `#[On('filament-command-palette:trigger-action')]`, or uses the `ListensForPaletteActions` trait, that method handles it instead.
 
 ### Pins
 
@@ -336,11 +341,24 @@ class OrderResource extends Resource
 }
 ```
 
+If the details, title or a policy read a relationship, eager load it. Otherwise every result runs its own query, on every search:
+
+```php
+public static function getGlobalSearchEloquentQuery(): Builder
+{
+    return parent::getGlobalSearchEloquentQuery()->with('customer');
+}
+```
+
+Each search runs up to one query per searchable resource. Set `protected static bool $isGloballySearchable = false;` on resources nobody looks up by name.
+
+If a resource overrides `getGlobalSearchResults()`, the palette shows what it returns.
+
 Queries are debounced, run on the server, and respect the same scoping and policies as everywhere else in Filament. Details show up in the `preview` template's side pane.
 
 To turn it off: `->recordSearch(false)`.
 
-`Htmlable` titles from `getGlobalSearchResultTitle()` render in the preview pane after sanitizing. Link-style `getGlobalSearchResultActions()` become buttons there; modal actions stay on the Filament page.
+`Htmlable` titles from `getGlobalSearchResultTitle()` render in the preview pane after sanitizing. Link-style `getGlobalSearchResultActions()` become buttons there; hidden, unauthorized and modal actions are left out.
 
 For Scout-backed models:
 
