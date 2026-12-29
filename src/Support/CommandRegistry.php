@@ -162,7 +162,9 @@ class CommandRegistry
             }
         }
 
-        if (filled($query)) {
+        // The search term comes from the browser, so it gets the same limits as typing it.
+        if ($panel instanceof Panel && filled($query) && SearchLimiter::attempt($panel, SearchLimiter::LOOKUP)) {
+            $query = mb_substr(trim($query), 0, $settings->recordSearchMaxCharacters());
             $found = $this->findInTree($id, $this->search($query, $panel), settings: $settings, context: $context);
         }
 

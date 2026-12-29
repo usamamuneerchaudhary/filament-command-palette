@@ -14,7 +14,6 @@ use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Contracts\Support\MessageBag as MessageBagContract;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\MessageBag;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Renderless;
@@ -29,6 +28,7 @@ use Usamamuneerchaudhary\CommandPalette\Support\PaletteContext;
 use Usamamuneerchaudhary\CommandPalette\Support\PaletteSettings;
 use Usamamuneerchaudhary\CommandPalette\Support\PanelAccess;
 use Usamamuneerchaudhary\CommandPalette\Support\RecordReference;
+use Usamamuneerchaudhary\CommandPalette\Support\SearchLimiter;
 
 /**
  * The palette ships an empty shell with the page and fetches its commands the
@@ -172,13 +172,9 @@ class CommandPalette extends Component implements HasActions, HasSchemas
             $query = mb_substr($query, 0, $maxCharacters);
         }
 
-        $rateLimitKey = $this->recordSearchRateLimitKey($panel);
-
-        if (RateLimiter::tooManyAttempts($rateLimitKey, $settings->recordSearchMaxAttemptsPerMinute())) {
+        if (! SearchLimiter::attempt($panel, SearchLimiter::SEARCH)) {
             return [];
         }
-
-        RateLimiter::hit($rateLimitKey, 60);
 
         $scope = $this->normalizedResourceScope($scope, $panel);
 
@@ -483,24 +479,6 @@ class CommandPalette extends Component implements HasActions, HasSchemas
         }
 
         return substr(hash_hmac('sha256', (string) ($userId ?? 'guest'), (string) config('app.key')), 0, 16);
-    }
-
-    protected function recordSearchRateLimitKey(Panel $panel): string
-    {
-        $userKey = 'guest';
-
-        try {
-            $userKey = (string) (Filament::auth()->id() ?? 'guest');
-        } catch (\Throwable) {
-            // Auth may not be resolvable outside a request.
-        }
-
-        return implode(':', [
-            'command-palette',
-            'search',
-            $panel->getId(),
-            $userKey,
-        ]);
     }
 
     public static function resolveTemplateName(mixed $template): string
