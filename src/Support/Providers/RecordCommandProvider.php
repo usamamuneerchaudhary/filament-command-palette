@@ -23,6 +23,9 @@ class RecordCommandProvider implements SearchesCommands
     use NormalizesIcons;
     use ReadsResultActions;
 
+    /** How many times Scout is asked for a longer list before settling for what it found. */
+    protected const int SCOUT_ATTEMPTS = 3;
+
     public function search(Panel $panel, string $query, int $limit): iterable
     {
         $commands = collect();
@@ -326,36 +329,74 @@ class RecordCommandProvider implements SearchesCommands
                 return null;
             }
 
-            $builder = $model::{'search'}($query);
+            $take = max(1, $limit);
 
-            if (method_exists($builder, 'take')) {
-                $builder->take(max(1, $limit));
+            // Scout searches the whole index, so records the resource query leaves
+            // out (another tenant's, for example) use up its limit. Ask for more then.
+            for ($attempt = 1; ; $attempt++) {
+                $keys = $this->scoutKeys($model, $query, $take);
+
+                if ($keys === []) {
+                    return collect();
+                }
+
+                $records = $this->recordsForKeys($resource, $query, $keys);
+
+                if ($records->count() >= $limit || count($keys) < $take || $attempt === self::SCOUT_ATTEMPTS) {
+                    return $records->take($limit)->values();
+                }
+
+                $take *= 5;
             }
-
-            $keys = method_exists($builder, 'keys') ? $builder->keys() : collect();
-            $keyList = $keys instanceof Collection ? $keys->all() : (array) $keys;
-
-            if ($keyList === []) {
-                return collect();
-            }
-
-            $eloquent = $resource::getGlobalSearchEloquentQuery()->whereKey($keyList);
-
-            if (method_exists($resource, 'modifyGlobalSearchQuery')) {
-                $resource::modifyGlobalSearchQuery($eloquent, $query);
-            }
-
-            $order = array_flip(array_map('strval', $keyList));
-
-            return $eloquent
-                ->get()
-                ->sortBy(fn (Model $record): int => $order[(string) $record->getKey()] ?? PHP_INT_MAX)
-                ->values();
         } catch (\Throwable $e) {
             ErrorReporter::report($e, $resource);
 
             return null;
         }
+    }
+
+    /**
+     * @param  class-string<Model>  $model
+     * @return array<int, int|string>
+     */
+    protected function scoutKeys(string $model, string $query, int $take): array
+    {
+        if (! method_exists($model, 'search')) {
+            return [];
+        }
+
+        $builder = $model::{'search'}($query);
+
+        if (method_exists($builder, 'take')) {
+            $builder->take($take);
+        }
+
+        $keys = method_exists($builder, 'keys') ? $builder->keys() : [];
+
+        return array_values($keys instanceof Collection ? $keys->all() : (array) $keys);
+    }
+
+    /**
+     * Reloads Scout's matches through Filament's query, in Scout's order.
+     *
+     * @param  class-string<resource>  $resource
+     * @param  array<int, int|string>  $keys
+     * @return Collection<int, Model>
+     */
+    protected function recordsForKeys(string $resource, string $query, array $keys): Collection
+    {
+        $eloquent = $resource::getGlobalSearchEloquentQuery()->whereKey($keys);
+
+        if (method_exists($resource, 'modifyGlobalSearchQuery')) {
+            $resource::modifyGlobalSearchQuery($eloquent, $query);
+        }
+
+        $order = array_flip(array_map('strval', $keys));
+
+        return $eloquent
+            ->get()
+            ->sortBy(fn (Model $record): int => $order[(string) $record->getKey()] ?? PHP_INT_MAX)
+            ->values();
     }
 
     /**
