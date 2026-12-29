@@ -18,6 +18,7 @@
                 commands: [],
                 icons: {},
                 records: [],
+                recordsTerm: null,
                 recents: [],
                 pins: [],
                 searchScope: null,
@@ -283,6 +284,7 @@
                         query: this.query,
                         mode: this.mode,
                         records: this.records,
+                        recordsTerm: this.recordsTerm,
                         commands: this.submenuCommands,
                         selectedIndex: this.selectedIndex,
                         breadcrumb: command.label,
@@ -347,6 +349,7 @@
                     this.query = previous.query
                     this.mode = previous.mode
                     this.records = previous.records
+                    this.recordsTerm = previous.recordsTerm
                     this.submenuCommands = previous.commands
                     this.searchScope = previous.searchScope ?? null
                     this.queueRecordSearch()
@@ -416,6 +419,7 @@
                             // A slower earlier request must not overwrite a newer one.
                             if (token !== this.searchToken) return
                             this.records = results ?? []
+                            this.recordsTerm = term
                         } catch (error) {
                             if (token === this.searchToken) this.records = []
                         } finally {
@@ -453,8 +457,15 @@
 
                     const scored = []
 
+                    // The server may match a column that is not on the row, such as an
+                    // email. Results for the current term are kept, after the rest.
+                    const matchedByServer = new Set(
+                        this.recordsTerm === this.term ? this.records.map((record) => record.id) : []
+                    )
+
                     for (const command of this.visibleCommands(this.pool)) {
                         const match = this.scoreCommand(command, term)
+                            ?? (matchedByServer.has(command.id) ? this.decorate(command, []) : null)
                         if (match) scored.push(match)
                     }
 

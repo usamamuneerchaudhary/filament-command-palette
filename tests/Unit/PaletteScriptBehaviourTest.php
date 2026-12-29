@@ -409,6 +409,25 @@ test('a host action is asked for once', function (bool $hostListens, array $call
     'the page hears the event the server sent' => [true, []],
 ]);
 
+test('records the server matched on another field are still shown', function () {
+    $result = runPaletteScenario(<<<'JS'
+        const palette = make()
+        palette.init()
+        palette.config.debounce = 0
+        palette.commands = [{ id: 'z', type: 'link', url: '/z', label: 'Zebra crossing' }]
+        palette.$wire.searchRecords = async () => [{ id: 'record:1', type: 'link', url: '/r/1', label: 'Ada Lovelace' }]
+        palette.query = 'zebra'
+        palette.queueRecordSearch()
+        await new Promise((resolve) => setTimeout(resolve, 10))
+        const found = palette.results.map((c) => c.id)
+        palette.query = 'zebra c'
+        const whileTyping = palette.results.map((c) => c.id)
+        return { found, whileTyping }
+        JS);
+
+    expect($result)->toBe(['found' => ['z', 'record:1'], 'whileTyping' => ['z']]);
+});
+
 test('a script url saved in a pin is never followed', function () {
     $result = runPaletteScenario(<<<'JS'
         const palette = make()
