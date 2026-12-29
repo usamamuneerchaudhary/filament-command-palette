@@ -8,6 +8,7 @@ use Filament\Pages\Page;
 use Filament\Panel;
 use Filament\Support\Icons\Heroicon;
 use Usamamuneerchaudhary\CommandPalette\Contracts\CommandProvider;
+use Usamamuneerchaudhary\CommandPalette\Filament\Pages\PublishCommandPaletteViewsPage;
 use Usamamuneerchaudhary\CommandPalette\Support\CommandItem;
 use Usamamuneerchaudhary\CommandPalette\Support\ErrorReporter;
 
@@ -25,7 +26,8 @@ class PageCommandProvider implements CommandProvider
                     continue;
                 }
 
-                if ($this->isAuthPage($page) || ! $this->canAccess($page)) {
+                // The publish-views page has a command of its own in CustomCommandProvider.
+                if ($page === PublishCommandPaletteViewsPage::class || $this->isAuthPage($page) || ! $this->canAccess($page)) {
                     continue;
                 }
 

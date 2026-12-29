@@ -31,6 +31,16 @@
                 return fold(value).text.trim()
             }
 
+            /**
+             * The url, or null when following it would run a script. Matches
+             * CommandItem::safeUrl(), and also covers pins saved by an older version.
+             */
+            function safeUrl(url) {
+                if (!url) return null
+
+                return /^(?:javascript|data|vbscript):/i.test(String(url).replace(/[\x00-\x20]+/g, '')) ? null : url
+            }
+
             function fuzzyFolded(needle, hay) {
                 const exact = hay.indexOf(needle)
 

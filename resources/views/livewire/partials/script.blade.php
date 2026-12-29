@@ -18,6 +18,7 @@
                 commands: [],
                 icons: {},
                 records: [],
+                recordsTerm: null,
                 recents: [],
                 pins: [],
                 searchScope: null,
@@ -202,34 +203,48 @@
                 },
 
                 discoverContext() {
-                    const found = { pageClass: null, recordKey: null, hostId: null }
+                    const page = this.hostPage()
+
+                    return {
+                        pageClass: page?.name ?? null,
+                        recordKey: this.extractRecordKey(page?.snapshot.data?.record),
+                        hostId: page?.el.getAttribute('wire:id') ?? null,
+                    }
+                },
+
+                /**
+                 * The Livewire component of the page on screen. Filament's topbar
+                 * and sidebar are components too and come first in the document.
+                 */
+                hostPage() {
+                    const components = []
 
                     for (const el of document.querySelectorAll('[wire\\:snapshot]')) {
                         if (el.closest('.fi-cp-root')) continue
 
                         try {
                             const snapshot = JSON.parse(el.getAttribute('wire:snapshot'))
-                            const name = snapshot?.memo?.name
-                            if (!name || String(name).includes('command-palette')) continue
+                            const name = String(snapshot?.memo?.name ?? '')
+                            if (!name || name.includes('command-palette') || /^filament[.\\]livewire[.\\]/i.test(name)) continue
 
-                            found.pageClass = name
-                            found.hostId = el.getAttribute('wire:id')
-                            found.recordKey = this.extractRecordKey(snapshot?.data?.record)
-                            break
+                            components.push({ el, name, snapshot })
                         } catch (error) {
                             // Snapshot parse failures are ignored; the next node may be the page.
                         }
                     }
 
-                    return found
+                    return components.find(({ el }) => el.matches('.fi-page'))
+                        ?? components.find(({ el }) => el.closest('main'))
+                        ?? components[0]
+                        ?? null
                 },
 
+                /** Livewire stores a model as `[value, { class, key }]`, and a plain key as itself. */
                 extractRecordKey(record) {
-                    if (record === null || record === undefined || record === '') return null
-                    if (typeof record === 'object') {
-                        return record.key ?? record.id ?? record.s ?? null
-                    }
-                    return record
+                    if (Array.isArray(record)) return record[1]?.key ?? null
+                    if (typeof record === 'object' || record === '') return null
+
+                    return record ?? null
                 },
 
                 discoverTableSelection() {
@@ -269,6 +284,7 @@
                         query: this.query,
                         mode: this.mode,
                         records: this.records,
+                        recordsTerm: this.recordsTerm,
                         commands: this.submenuCommands,
                         selectedIndex: this.selectedIndex,
                         breadcrumb: command.label,
@@ -333,6 +349,7 @@
                     this.query = previous.query
                     this.mode = previous.mode
                     this.records = previous.records
+                    this.recordsTerm = previous.recordsTerm
                     this.submenuCommands = previous.commands
                     this.searchScope = previous.searchScope ?? null
                     this.queueRecordSearch()
@@ -402,6 +419,7 @@
                             // A slower earlier request must not overwrite a newer one.
                             if (token !== this.searchToken) return
                             this.records = results ?? []
+                            this.recordsTerm = term
                         } catch (error) {
                             if (token === this.searchToken) this.records = []
                         } finally {
@@ -439,8 +457,15 @@
 
                     const scored = []
 
+                    // The server may match a column that is not on the row, such as an
+                    // email. Results for the current term are kept, after the rest.
+                    const matchedByServer = new Set(
+                        this.recordsTerm === this.term ? this.records.map((record) => record.id) : []
+                    )
+
                     for (const command of this.visibleCommands(this.pool)) {
                         const match = this.scoreCommand(command, term)
+                            ?? (matchedByServer.has(command.id) ? this.decorate(command, []) : null)
                         if (match) scored.push(match)
                     }
 
@@ -507,6 +532,7 @@
                 decorate(command, positions, extra = {}) {
                     return {
                         ...command,
+                        url: safeUrl(command.url),
                         score: 0,
                         ...extra,
                         labelHtml: highlight(command.label, positions),
@@ -961,7 +987,8 @@
                                 context.recordKey,
                                 context.parentId,
                             )
-                            if (result?.mountAction) {
+                            // A page that listens already heard the event the server sent.
+                            if (result?.mountAction && !result.hostListens) {
                                 this.triggerHostAction(result.mountAction, result.arguments ?? {})
                             }
                         } catch (error) {
@@ -1075,10 +1102,6 @@
                 },
 
                 triggerHostAction(name, args) {
-                    window.dispatchEvent(new CustomEvent('filament-command-palette:trigger-action', {
-                        detail: { name, arguments: args },
-                    }))
-
                     if (!this.hostComponentId || typeof window.Livewire === 'undefined') return
 
                     try {
@@ -1166,6 +1189,8 @@
                 },
 
                 navigateTo(url, newTab = false) {
+                    if (!safeUrl(url)) return
+
                     if (newTab) {
                         window.open(url, '_blank', 'noopener,noreferrer')
                         return

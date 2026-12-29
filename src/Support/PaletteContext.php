@@ -6,15 +6,21 @@ namespace Usamamuneerchaudhary\CommandPalette\Support;
 
 use Filament\Pages\Page as FilamentPage;
 use Filament\Panel;
+use Filament\Resources\Pages\CreateRecord;
+use Filament\Resources\Pages\EditRecord;
 use Filament\Resources\Pages\Page as ResourcePage;
 use Filament\Resources\Pages\PageRegistration;
+use Filament\Resources\Pages\ViewRecord;
 use Filament\Resources\Resource;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Usamamuneerchaudhary\CommandPalette\Contracts\HasPaletteCommands;
 
 class PaletteContext
 {
+    protected ?Model $record = null;
+
+    protected bool $recordLoaded = false;
+
     /**
      * @param  class-string|null  $pageClass
      */
@@ -37,9 +43,9 @@ class PaletteContext
             return self::empty($panel);
         }
 
-        $key = self::normalizeKey($recordKey);
+        $context = new self($class, self::normalizeKey($recordKey), $panel);
 
-        return new self($class, $key, $panel);
+        return $context->isAccessible() ? $context : self::empty($panel);
     }
 
     /**
@@ -94,8 +100,18 @@ class PaletteContext
         return array_values(array_unique($sources));
     }
 
+    /**
+     * The record on screen. The browser sends the primary key Livewire keeps
+     * in the page's snapshot, which is not always the key in the URL.
+     */
     public function record(): ?Model
     {
+        if ($this->recordLoaded) {
+            return $this->record;
+        }
+
+        $this->recordLoaded = true;
+
         $resource = $this->resourceClass();
         $key = $this->recordKey;
 
@@ -104,20 +120,66 @@ class PaletteContext
         }
 
         try {
-            return $resource::resolveRecordRouteBinding($key);
-        } catch (ModelNotFoundException) {
-            return null;
+            $record = $resource::getRecordRouteBindingEloquentQuery()->whereKey($key)->first();
         } catch (\Throwable $e) {
             ErrorReporter::report($e, $resource);
 
             return null;
+        }
+
+        return $this->record = $record instanceof Model ? $record : null;
+    }
+
+    /**
+     * Whether Filament would let this user open the page. The page class and
+     * the record key come from the browser, so neither says the user is there.
+     */
+    protected function isAccessible(): bool
+    {
+        $pageClass = $this->pageClass;
+
+        if ($pageClass === null) {
+            return false;
+        }
+
+        try {
+            $resource = $this->resourceClass();
+
+            if ($resource !== null && ! $resource::canAccess()) {
+                return false;
+            }
+
+            $record = $this->record();
+
+            if (is_subclass_of($pageClass, ResourcePage::class)) {
+                if (! $pageClass::canAccess($record === null ? [] : ['record' => $record])) {
+                    return false;
+                }
+            } elseif (is_subclass_of($pageClass, FilamentPage::class) && ! $pageClass::canAccess()) {
+                return false;
+            }
+
+            if ($resource === null) {
+                return true;
+            }
+
+            return match (true) {
+                is_subclass_of($pageClass, CreateRecord::class) => $resource::canCreate(),
+                is_subclass_of($pageClass, EditRecord::class) => $record !== null && $resource::canEdit($record),
+                is_subclass_of($pageClass, ViewRecord::class) => $record !== null && $resource::canView($record),
+                default => $record === null || $resource::canView($record) || $resource::canEdit($record),
+            };
+        } catch (\Throwable $e) {
+            ErrorReporter::report($e, $pageClass);
+
+            return false;
         }
     }
 
     /**
      * @return class-string|null
      */
-    protected static function normalizeClass(?string $pageClass): ?string
+    public static function normalizeClass(?string $pageClass): ?string
     {
         if (blank($pageClass)) {
             return null;

@@ -3,6 +3,29 @@
 All notable changes to `filament-command-palette` will be documented in this file.
 
 
+## 2.9
+
+### Fixed
+
+- **Security:** `HasPaletteCommands` commands ran for users who could not open the page. The page and record key come from the browser and were only checked to be registered, so a signed-in user could send another page and any record key, and run a command without its own `->authorize()`. Commands are now listed and run only when the user could open that page with that record.
+- **Security:** stepping into a record listed `getGlobalSearchResultActions()` that were hidden or unauthorized, with their URLs. The preview pane already left them out.
+- **Security:** a `javascript:`, `data:` or `vbscript:` URL on a command or a record's result action was followed. These URLs are now dropped on the server and refused in the browser.
+- **Security:** a resource's own `getGlobalSearchResults()` was ignored, so records it left out were still found.
+- **Security:** sending an unknown command id with a search term ran a record search without the rate limit or the maximum length.
+- **Security:** `PanelAccess` let in users without `FilamentUser` outside local, where Filament's own middleware returns a 403.
+- Current page commands never appeared on panels with a topbar or sidebar, because the palette took those for the page. The page's record was never found either.
+- `mountAction()` commands did nothing unless the page used `ListensForPaletteActions`. They now work on any page, and mount the action once.
+- After a command that stayed on the page, reopening the palette with the keyboard did not focus the search.
+- Records found through a column that is not on the row, such as an email, were returned by the server but not shown.
+- Global-search actions with a closure that takes the record, such as `->url(fn ($record) => ...)`, were missing.
+- Pages in the navigation were listed twice, and so was the publish-views page.
+- With Scout, records outside the resource's query (another tenant's, for example) used up the result limit. Scout is now asked for more when that happens.
+
+### Changed
+
+- The current page's record is looked up by its primary key, the key Livewire sends, and is loaded once per request.
+- `filament-command-palette:trigger-action` is sent once, by the server, instead of also being fired again by the script.
+
 ## 2.8
 
 ### Added

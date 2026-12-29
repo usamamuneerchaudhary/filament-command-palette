@@ -14,9 +14,9 @@ use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Contracts\Support\MessageBag as MessageBagContract;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\MessageBag;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\On;
 use Livewire\Attributes\Renderless;
 use Livewire\Component;
 use Usamamuneerchaudhary\CommandPalette\Concerns\MountsPaletteActions;
@@ -29,6 +29,7 @@ use Usamamuneerchaudhary\CommandPalette\Support\PaletteContext;
 use Usamamuneerchaudhary\CommandPalette\Support\PaletteSettings;
 use Usamamuneerchaudhary\CommandPalette\Support\PanelAccess;
 use Usamamuneerchaudhary\CommandPalette\Support\RecordReference;
+use Usamamuneerchaudhary\CommandPalette\Support\SearchLimiter;
 
 /**
  * The palette ships an empty shell with the page and fetches its commands the
@@ -40,6 +41,9 @@ class CommandPalette extends Component implements HasActions, HasSchemas
 
     /** @var array<int, string> */
     public const TEMPLATES = ['standard', 'groups', 'preview'];
+
+    /** Sent when a command wants the host page to mount one of its actions. */
+    public const string TRIGGER_ACTION_EVENT = 'filament-command-palette:trigger-action';
 
     #[Locked]
     public ?string $panelId = null;
@@ -172,13 +176,9 @@ class CommandPalette extends Component implements HasActions, HasSchemas
             $query = mb_substr($query, 0, $maxCharacters);
         }
 
-        $rateLimitKey = $this->recordSearchRateLimitKey($panel);
-
-        if (RateLimiter::tooManyAttempts($rateLimitKey, $settings->recordSearchMaxAttemptsPerMinute())) {
+        if (! SearchLimiter::attempt($panel, SearchLimiter::SEARCH)) {
             return [];
         }
-
-        RateLimiter::hit($rateLimitKey, 60);
 
         $scope = $this->normalizedResourceScope($scope, $panel);
 
@@ -240,11 +240,12 @@ class CommandPalette extends Component implements HasActions, HasSchemas
 
             $arguments = $command->getMountActionArguments();
 
-            $this->dispatch('filament-command-palette:trigger-action', name: $name, arguments: $arguments);
+            $this->dispatch(self::TRIGGER_ACTION_EVENT, name: $name, arguments: $arguments);
 
             return [
                 'mountAction' => $name,
                 'arguments' => $arguments,
+                'hostListens' => $this->listensForActions($pageClass),
             ];
         }
 
@@ -255,8 +256,10 @@ class CommandPalette extends Component implements HasActions, HasSchemas
         $action = $command->getAction();
 
         if ($action === null) {
-            return filled($command->url)
-                ? $this->redirect($command->url, navigate: ! $command->openInNewTab)
+            $url = CommandItem::safeUrl($command->url);
+
+            return filled($url)
+                ? $this->redirect($url, navigate: ! $command->openInNewTab)
                 : null;
         }
 
@@ -267,6 +270,30 @@ class CommandPalette extends Component implements HasActions, HasSchemas
         }
 
         return null;
+    }
+
+    /**
+     * Whether the page handles the trigger event, as pages with
+     * ListensForPaletteActions do. The browser calls `mountAction()` on the
+     * page when it does not, so the action is mounted once either way.
+     */
+    protected function listensForActions(?string $pageClass): bool
+    {
+        $class = PaletteContext::normalizeClass($pageClass);
+
+        if ($class === null) {
+            return false;
+        }
+
+        foreach ((new \ReflectionClass($class))->getMethods(\ReflectionMethod::IS_PUBLIC) as $method) {
+            foreach ($method->getAttributes(On::class) as $attribute) {
+                if (in_array(self::TRIGGER_ACTION_EVENT, (array) ($attribute->getArguments()['event'] ?? $attribute->getArguments()[0] ?? []), true)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     public function render(): View
@@ -481,24 +508,6 @@ class CommandPalette extends Component implements HasActions, HasSchemas
         }
 
         return substr(hash_hmac('sha256', (string) ($userId ?? 'guest'), (string) config('app.key')), 0, 16);
-    }
-
-    protected function recordSearchRateLimitKey(Panel $panel): string
-    {
-        $userKey = 'guest';
-
-        try {
-            $userKey = (string) (Filament::auth()->id() ?? 'guest');
-        } catch (\Throwable) {
-            // Auth may not be resolvable outside a request.
-        }
-
-        return implode(':', [
-            'command-palette',
-            'search',
-            $panel->getId(),
-            $userKey,
-        ]);
     }
 
     public static function resolveTemplateName(mixed $template): string

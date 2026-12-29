@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Usamamuneerchaudhary\CommandPalette\Tests\Feature;
 
+use Filament\Facades\Filament;
 use Filament\Panel;
 use Livewire\Livewire;
 use Usamamuneerchaudhary\CommandPalette\Contracts\CommandProvider;
 use Usamamuneerchaudhary\CommandPalette\Livewire\CommandPalette;
 use Usamamuneerchaudhary\CommandPalette\Support\CommandItem;
 use Usamamuneerchaudhary\CommandPalette\Tests\Fixtures\ClearCacheCommand;
+use Usamamuneerchaudhary\CommandPalette\Tests\Fixtures\ContextualToolsPage;
+use Usamamuneerchaudhary\CommandPalette\Tests\Fixtures\ListeningToolsPage;
 
 beforeEach(function () {
 
@@ -50,6 +53,20 @@ test('invokable command classes run on the server', function () {
     $this->assertTrue(ClearCacheCommand::$ran);
     $this->assertSame('/cache-cleared', \Livewire\store($instance)->get('redirect'));
 });
+test('the client learns whether the page listens for the event itself', function (string $page, bool $listens) {
+    Filament::getPanel('admin')->pages([ContextualToolsPage::class, ListeningToolsPage::class]);
+    config()->set('command-palette.providers', [new MountActionProvider([
+        CommandItem::make('Create user')->id('mount:create')->mountAction('create'),
+    ])]);
+
+    $result = Livewire::test(CommandPalette::class)->instance()->runCommand('mount:create', null, $page);
+
+    $this->assertSame($listens, $result['hostListens']);
+})->with([
+    [ListeningToolsPage::class, true],
+    [ContextualToolsPage::class, false],
+]);
+
 class MountActionProvider implements CommandProvider
 {
     /**

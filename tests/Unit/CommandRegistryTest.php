@@ -74,6 +74,28 @@ test('duplicate ids are removed', function () {
     $this->assertCount(1, (new CommandRegistry)->all(registryPanel()));
 });
 
+test('a page already in the navigation is not listed twice', function () {
+    registryUseProvider(new StubProvider([
+        CommandItem::make('Reports', 'https://app.test/reports')->id('page:App\\Reports'),
+        CommandItem::make('Reports', 'https://app.test/reports'),
+        CommandItem::make('Settings', 'https://app.test/settings')->id('page:App\\Settings'),
+        CommandItem::make('Open reports', 'https://app.test/reports')->id('custom'),
+    ]));
+
+    $labels = (new CommandRegistry)->all(registryPanel())->pluck('label')->all();
+
+    $this->assertSame(['Reports', 'Settings', 'Open reports'], $labels);
+});
+
+test('a page stays listed when its navigation item is hidden', function () {
+    registryUseProvider(new StubProvider([
+        CommandItem::make('Reports', '/reports')->visible(false),
+        CommandItem::make('Reports', '/reports')->id('page:App\\Reports'),
+    ]));
+
+    $this->assertCount(1, (new CommandRegistry)->all(registryPanel()));
+});
+
 test('higher priority sorts first', function () {
     registryUseProvider(new StubProvider([
         CommandItem::make('Low', '/a')->priority(-5),
