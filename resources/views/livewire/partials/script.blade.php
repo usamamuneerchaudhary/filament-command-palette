@@ -202,34 +202,48 @@
                 },
 
                 discoverContext() {
-                    const found = { pageClass: null, recordKey: null, hostId: null }
+                    const page = this.hostPage()
+
+                    return {
+                        pageClass: page?.name ?? null,
+                        recordKey: this.extractRecordKey(page?.snapshot.data?.record),
+                        hostId: page?.el.getAttribute('wire:id') ?? null,
+                    }
+                },
+
+                /**
+                 * The Livewire component of the page on screen. Filament's topbar
+                 * and sidebar are components too and come first in the document.
+                 */
+                hostPage() {
+                    const components = []
 
                     for (const el of document.querySelectorAll('[wire\\:snapshot]')) {
                         if (el.closest('.fi-cp-root')) continue
 
                         try {
                             const snapshot = JSON.parse(el.getAttribute('wire:snapshot'))
-                            const name = snapshot?.memo?.name
-                            if (!name || String(name).includes('command-palette')) continue
+                            const name = String(snapshot?.memo?.name ?? '')
+                            if (!name || name.includes('command-palette') || /^filament[.\\]livewire[.\\]/i.test(name)) continue
 
-                            found.pageClass = name
-                            found.hostId = el.getAttribute('wire:id')
-                            found.recordKey = this.extractRecordKey(snapshot?.data?.record)
-                            break
+                            components.push({ el, name, snapshot })
                         } catch (error) {
                             // Snapshot parse failures are ignored; the next node may be the page.
                         }
                     }
 
-                    return found
+                    return components.find(({ el }) => el.matches('.fi-page'))
+                        ?? components.find(({ el }) => el.closest('main'))
+                        ?? components[0]
+                        ?? null
                 },
 
+                /** Livewire stores a model as `[value, { class, key }]`, and a plain key as itself. */
                 extractRecordKey(record) {
-                    if (record === null || record === undefined || record === '') return null
-                    if (typeof record === 'object') {
-                        return record.key ?? record.id ?? record.s ?? null
-                    }
-                    return record
+                    if (Array.isArray(record)) return record[1]?.key ?? null
+                    if (typeof record === 'object' || record === '') return null
+
+                    return record ?? null
                 },
 
                 discoverTableSelection() {
@@ -962,7 +976,8 @@
                                 context.recordKey,
                                 context.parentId,
                             )
-                            if (result?.mountAction) {
+                            // A page that listens already heard the event the server sent.
+                            if (result?.mountAction && !result.hostListens) {
                                 this.triggerHostAction(result.mountAction, result.arguments ?? {})
                             }
                         } catch (error) {
@@ -1076,10 +1091,6 @@
                 },
 
                 triggerHostAction(name, args) {
-                    window.dispatchEvent(new CustomEvent('filament-command-palette:trigger-action', {
-                        detail: { name, arguments: args },
-                    }))
-
                     if (!this.hostComponentId || typeof window.Livewire === 'undefined') return
 
                     try {

@@ -364,6 +364,51 @@ test('tab stays inside the palette when the last button is hidden', function () 
     expect($result)->toBe(['focused' => ['input', 'input'], 'prevented' => 2]);
 });
 
+test('the page is found behind the topbar and sidebar, with its record key', function () {
+    $result = runPaletteScenario(<<<'JS'
+        const node = (id, name, { page = false, main = false, record = null, palette = false } = {}) => ({
+            getAttribute: (attribute) => (attribute === 'wire:id' ? id : JSON.stringify({ data: { record }, memo: { name } })),
+            matches: () => page,
+            closest: (selector) => (selector === 'main' ? main : palette) || null,
+        })
+        const chrome = [node('t', 'Filament\\Livewire\\Topbar'), node('s', 'filament.livewire.sidebar')]
+        const palette = make()
+        const discover = (nodes) => { document.querySelectorAll = () => nodes; return palette.discoverContext() }
+        // Livewire stores a model as [value, meta].
+        const record = [null, { class: 'App\\Models\\User', key: 7, s: 'mdl' }]
+        return {
+            page: discover([...chrome, node('w', 'banner', { main: true }), node('p', 'edit-user', { page: true, main: true, record })]),
+            plain: discover([...chrome, node('m', 'tools', { main: true })]),
+            none: discover(chrome),
+        }
+        JS);
+
+    expect($result)->toBe([
+        'page' => ['pageClass' => 'edit-user', 'recordKey' => 7, 'hostId' => 'p'],
+        'plain' => ['pageClass' => 'tools', 'recordKey' => null, 'hostId' => 'm'],
+        'none' => ['pageClass' => null, 'recordKey' => null, 'hostId' => null],
+    ]);
+});
+
+test('a host action is asked for once', function (bool $hostListens, array $calls) {
+    $listens = json_encode($hostListens);
+    $result = runPaletteScenario(<<<JS
+        const palette = make()
+        const hostCalls = []
+        window.Livewire = { find: (id) => ({ call: (...args) => hostCalls.push([id, ...args]) }) }
+        palette.captureContext = () => {}
+        palette.hostComponentId = 'page'
+        palette.\$wire.runCommand = async () => ({ mountAction: 'create', arguments: { from: 'palette' }, hostListens: {$listens} })
+        await palette.run({ id: 'mount:create', type: 'mountAction', label: 'Create' })
+        return { hostCalls, events: dispatched.filter((type) => type.includes('trigger-action')) }
+        JS);
+
+    expect($result)->toBe(['hostCalls' => $calls, 'events' => []]);
+})->with([
+    'the page has no listener, so the palette calls it' => [false, [['page', 'mountAction', 'create', ['from' => 'palette']]]],
+    'the page hears the event the server sent' => [true, []],
+]);
+
 test('a script url saved in a pin is never followed', function () {
     $result = runPaletteScenario(<<<'JS'
         const palette = make()
