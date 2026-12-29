@@ -363,3 +363,21 @@ test('tab stays inside the palette when the last button is hidden', function () 
 
     expect($result)->toBe(['focused' => ['input', 'input'], 'prevented' => 2]);
 });
+
+test('a script url saved in a pin is never followed', function () {
+    $result = runPaletteScenario(<<<'JS'
+        const palette = make()
+        window.location = { href: 'https://app.test/admin' }
+        const opened = []
+        window.open = (url) => opened.push(url)
+        const bad = 'java\nscript:alert(1)'
+        const shown = palette.decorate({ id: 'a', label: 'A', type: 'link', url: bad }, []).url
+        palette.navigateTo(bad)
+        palette.navigateTo(bad, true)
+        const blocked = window.location.href
+        palette.navigateTo('/users')
+        return { shown, blocked, opened, allowed: window.location.href }
+        JS);
+
+    expect($result)->toBe(['shown' => null, 'blocked' => 'https://app.test/admin', 'opened' => [], 'allowed' => '/users']);
+});

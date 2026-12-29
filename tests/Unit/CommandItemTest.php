@@ -171,3 +171,19 @@ enum FakeIcon: string
 {
     case Star = 'fake-star';
 }
+
+test('a script url never reaches the browser', function (string $url) {
+    expect(CommandItem::make('Website', $url)->toArray()['url'])->toBeNull();
+})->with([
+    'javascript:alert(1)',
+    'JavaScript:alert(1)',
+    ' javascript:alert(1)',
+    "java\nscript:alert(1)",
+    "\x01javascript:alert(1)",
+    'data:text/html,<script>alert(1)</script>',
+    'vbscript:msgbox(1)',
+]);
+
+test('ordinary urls are left alone', function (string $url) {
+    expect(CommandItem::make('Website', $url)->toArray()['url'])->toBe($url);
+})->with(['/users', 'users?tab=a:b', 'https://example.com', '//cdn.example.com/x', 'mailto:hi@example.com', 'tel:+441234', '#section', '/search?q=javascript:x']);

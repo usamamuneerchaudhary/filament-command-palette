@@ -507,6 +507,7 @@
                 decorate(command, positions, extra = {}) {
                     return {
                         ...command,
+                        url: safeUrl(command.url),
                         score: 0,
                         ...extra,
                         labelHtml: highlight(command.label, positions),
@@ -1166,6 +1167,8 @@
                 },
 
                 navigateTo(url, newTab = false) {
+                    if (!safeUrl(url)) return
+
                     if (newTab) {
                         window.open(url, '_blank', 'noopener,noreferrer')
                         return

@@ -742,7 +742,7 @@ class CommandItem implements Arrayable
             'id' => $this->getId(),
             'type' => $this->getType(),
             'label' => $this->label,
-            'url' => $this->url,
+            'url' => self::safeUrl($this->url),
             'group' => $this->group,
             'icon' => $this->icon instanceof \BackedEnum ? $this->icon->value : $this->icon,
             'openInNewTab' => $this->openInNewTab,
@@ -767,6 +767,21 @@ class CommandItem implements Arrayable
             'requiresTableSelection' => $this->requiresTableSelection,
             'context' => $this->context,
         ];
+    }
+
+    /**
+     * The url, or null when following it would run a script. Browsers ignore
+     * whitespace and control characters in a scheme, so they are ignored here.
+     */
+    public static function safeUrl(?string $url): ?string
+    {
+        if ($url === null) {
+            return null;
+        }
+
+        $compact = (string) preg_replace('/[\x00-\x20]+/', '', $url);
+
+        return preg_match('/^(?:javascript|data|vbscript):/i', $compact) === 1 ? null : $url;
     }
 
     /**

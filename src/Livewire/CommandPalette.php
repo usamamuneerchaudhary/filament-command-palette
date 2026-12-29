@@ -255,8 +255,10 @@ class CommandPalette extends Component implements HasActions, HasSchemas
         $action = $command->getAction();
 
         if ($action === null) {
-            return filled($command->url)
-                ? $this->redirect($command->url, navigate: ! $command->openInNewTab)
+            $url = CommandItem::safeUrl($command->url);
+
+            return filled($url)
+                ? $this->redirect($url, navigate: ! $command->openInNewTab)
                 : null;
         }
 
