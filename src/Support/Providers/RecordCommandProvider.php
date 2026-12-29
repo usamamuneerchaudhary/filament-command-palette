@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Usamamuneerchaudhary\CommandPalette\Support\Providers;
 
-use Filament\Actions\Action;
+use Filament\GlobalSearch\GlobalSearchResult;
 use Filament\Panel;
 use Filament\Resources\Resource;
 use Filament\Support\Icons\Heroicon;
@@ -21,6 +21,7 @@ use Usamamuneerchaudhary\CommandPalette\Support\RecordReference;
 class RecordCommandProvider implements SearchesCommands
 {
     use NormalizesIcons;
+    use ReadsResultActions;
 
     public function search(Panel $panel, string $query, int $limit): iterable
     {
@@ -66,17 +67,19 @@ class RecordCommandProvider implements SearchesCommands
             return $commands;
         }
 
+        if ($this->replacesGlobalSearch($resource)) {
+            return $this->curatedCommands($resource, $query, $limit, $settings);
+        }
+
         foreach ($this->recordsFor($resource, $query, $limit, $settings) as $record) {
             if ($commands->count() >= $limit) {
                 break;
             }
 
-            $item = $this->commandFor($resource, $record);
+            $item = $this->searchedCommand($resource, $record);
 
             if ($item instanceof CommandItem) {
-                $commands->push(
-                    $item->quickActions(app(RecordActionProvider::class)->quickCommands($resource, $record))
-                );
+                $commands->push($item);
             }
         }
 
@@ -85,10 +88,12 @@ class RecordCommandProvider implements SearchesCommands
 
     /**
      * Builds a drillable record command, or null when the record has no URL.
+     * A `$result` from the resource's own search supplies the title, URL,
+     * details and actions instead of the resource's defaults.
      *
      * @param  class-string<resource>  $resource
      */
-    public function commandFor(string $resource, Model $record): ?CommandItem
+    public function commandFor(string $resource, Model $record, ?GlobalSearchResult $result = null): ?CommandItem
     {
         $key = $record->getKey();
 
@@ -97,43 +102,115 @@ class RecordCommandProvider implements SearchesCommands
         }
 
         try {
-            $url = $resource::getGlobalSearchResultUrl($record);
-            $title = $resource::getGlobalSearchResultTitle($record);
-            $details = $this->detailsFromArray($resource::getGlobalSearchResultDetails($record));
-            $actions = method_exists($resource, 'getGlobalSearchResultActions')
-                ? $resource::getGlobalSearchResultActions($record)
-                : [];
+            $item = $this->commandFrom(
+                $resource,
+                title: $result === null ? $resource::getGlobalSearchResultTitle($record) : $result->title,
+                url: $result === null ? $resource::getGlobalSearchResultUrl($record) : $result->url,
+                details: $result === null ? $resource::getGlobalSearchResultDetails($record) : $result->details,
+                actions: $result === null ? $resource::getGlobalSearchResultActions($record) : $result->actions,
+                record: $record,
+            );
         } catch (\Throwable $e) {
             ErrorReporter::report($e, $resource);
 
             return null;
         }
 
+        return $item
+            ?->id(RecordReference::id($resource, $key))
+            ->badge((string) __('command-palette::command-palette.badges.record'))
+            ->bindRecord($record)
+            ->drillDown(fn (): array => app(RecordActionProvider::class)->commands($resource, $record));
+    }
+
+    /**
+     * A record command as search results show it, with its quick actions.
+     *
+     * @param  class-string<resource>  $resource
+     */
+    protected function searchedCommand(string $resource, Model $record, ?GlobalSearchResult $result = null): ?CommandItem
+    {
+        return $this->commandFor($resource, $record, $result)
+            ?->quickActions(app(RecordActionProvider::class)->quickCommands($resource, $record));
+    }
+
+    /**
+     * @param  class-string<resource>  $resource
+     * @param  array<string, mixed>  $details
+     * @param  array<int, mixed>  $actions
+     */
+    protected function commandFrom(
+        string $resource,
+        mixed $title,
+        ?string $url,
+        array $details,
+        array $actions,
+        ?Model $record = null,
+    ): ?CommandItem {
         [$label, $htmlLabel] = $this->labels($title);
 
         if (blank($label) || blank($url)) {
             return null;
         }
 
-        $group = $this->stringify($resource::getPluralModelLabel(), class_basename($resource));
+        $details = $this->detailsFromArray($details);
 
         return CommandItem::make(
             label: $label,
             url: $url,
-            group: $group,
-            icon: $this->normalizeIcon(
-                method_exists($resource, 'getNavigationIcon') ? $resource::getNavigationIcon() : null,
-                Heroicon::OutlinedDocumentText,
-            ),
+            group: $this->stringify($resource::getPluralModelLabel(), class_basename($resource)),
+            icon: $this->normalizeIcon($resource::getNavigationIcon(), Heroicon::OutlinedDocumentText),
         )
-            ->id(RecordReference::id($resource, $key))
             ->description($this->summarize($details))
             ->preview($details)
             ->htmlLabel($htmlLabel)
-            ->resultActions($this->resultActionsFromList(is_array($actions) ? $actions : []))
-            ->badge((string) __('command-palette::command-palette.badges.record'))
-            ->bindRecord($record)
-            ->drillDown(fn (): array => app(RecordActionProvider::class)->commands($resource, $record));
+            ->resultActions($this->linkActions($actions, $record));
+    }
+
+    /**
+     * Whether the resource has its own getGlobalSearchResults(), which may
+     * leave records out or add results that are not records.
+     *
+     * @param  class-string<resource>  $resource
+     */
+    protected function replacesGlobalSearch(string $resource): bool
+    {
+        return (new \ReflectionMethod($resource, 'getGlobalSearchResults'))->getDeclaringClass()->getName() !== Resource::class;
+    }
+
+    /**
+     * What the resource's own search returns. Filament's results carry no
+     * record, so they are matched by URL to keep the record's submenu and
+     * quick actions. A result that matches none is a plain link.
+     *
+     * @param  class-string<resource>  $resource
+     * @return Collection<int, CommandItem>
+     */
+    protected function curatedCommands(string $resource, string $query, int $limit, PaletteSettings $settings): Collection
+    {
+        try {
+            $results = $resource::getGlobalSearchResults($query)->take($limit);
+
+            $records = $results->isEmpty()
+                ? collect()
+                : $this->recordsFor($resource, $query, $resource::getGlobalSearchResultsLimit(), $settings)
+                    ->keyBy(fn (Model $record): string => (string) $resource::getGlobalSearchResultUrl($record));
+
+            return $results
+                ->map(function (GlobalSearchResult $result) use ($resource, $records): ?CommandItem {
+                    $record = $records->get($result->url);
+
+                    return $record instanceof Model
+                        ? $this->searchedCommand($resource, $record, $result)
+                        : $this->commandFrom($resource, $result->title, $result->url, $result->details, $result->actions);
+                })
+                ->filter()
+                ->values();
+        } catch (\Throwable $e) {
+            ErrorReporter::report($e, $resource);
+
+            return collect();
+        }
     }
 
     /**
@@ -298,50 +375,6 @@ class RecordCommandProvider implements SearchesCommands
         }
 
         return [$this->stringify($title), null];
-    }
-
-    /**
-     * Keeps visible global-search actions that navigate by URL.
-     *
-     * @param  array<int, mixed>  $actions
-     * @return array<int, array{label: string, url: string, openInNewTab: bool}>
-     */
-    protected function resultActionsFromList(array $actions): array
-    {
-        $out = [];
-
-        foreach ($actions as $action) {
-            if (! $action instanceof Action) {
-                continue;
-            }
-
-            try {
-                if (method_exists($action, 'isVisible') && ! $action->isVisible()) {
-                    continue;
-                }
-
-                if (method_exists($action, 'hasModal') && $action->hasModal()) {
-                    continue;
-                }
-
-                $url = method_exists($action, 'getUrl') ? $action->getUrl() : null;
-                $label = method_exists($action, 'getLabel') ? (string) $action->getLabel() : '';
-            } catch (\Throwable) {
-                continue;
-            }
-
-            if (! is_string($url) || $url === '' || $label === '') {
-                continue;
-            }
-
-            $out[] = [
-                'label' => strip_tags($label),
-                'url' => $url,
-                'openInNewTab' => method_exists($action, 'shouldOpenUrlInNewTab') && $action->shouldOpenUrlInNewTab(),
-            ];
-        }
-
-        return $out;
     }
 
     /**

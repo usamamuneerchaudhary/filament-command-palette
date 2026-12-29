@@ -21,6 +21,7 @@ use Usamamuneerchaudhary\CommandPalette\Support\RecordReference;
 class RecordActionProvider
 {
     use NormalizesIcons;
+    use ReadsResultActions;
 
     /**
      * @param  class-string<resource>  $resource
@@ -163,42 +164,18 @@ class RecordActionProvider
             return [];
         }
 
-        $out = [];
-
-        foreach ($actions as $action) {
-            if (! $action instanceof Action) {
-                continue;
-            }
-
-            try {
-                if (method_exists($action, 'hasModal') && $action->hasModal()) {
-                    continue;
-                }
-
-                $url = method_exists($action, 'getUrl') ? $action->getUrl() : null;
-                $label = method_exists($action, 'getLabel') ? (string) $action->getLabel() : '';
-            } catch (Throwable) {
-                continue;
-            }
-
-            if (! is_string($url) || $url === '' || $label === '') {
-                continue;
-            }
-
-            $suffix = 'action:'.md5($label.'|'.$url);
-
-            $out[] = CommandItem::make(
-                label: strip_tags($label),
-                url: $url,
+        return array_map(
+            fn (array $action): CommandItem => CommandItem::make(
+                label: $action['label'],
+                url: $action['url'],
                 group: $group,
                 icon: Heroicon::OutlinedArrowTopRightOnSquare,
-                openInNewTab: method_exists($action, 'shouldOpenUrlInNewTab') && $action->shouldOpenUrlInNewTab(),
+                openInNewTab: $action['openInNewTab'],
             )
-                ->id(RecordReference::childId($resource, $record->getKey(), $suffix))
-                ->bindRecord($record);
-        }
-
-        return $out;
+                ->id(RecordReference::childId($resource, $record->getKey(), 'action:'.md5($action['label'].'|'.$action['url'])))
+                ->bindRecord($record),
+            $this->linkActions($actions, $record),
+        );
     }
 
     /**
